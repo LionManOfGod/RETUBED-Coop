@@ -33,7 +33,7 @@ namespace RetubedCoop
             if (raidTrial == "againsthost") { UpdateAgainstRaidTrial(now); return; }
             if (MeetingTrial) { UpdateMeetingTrial(); return; }
             if (BestHostTrial) { UpdateBestHostTrial(); return; }
-            if (raidTrial == "homes") { UpdateHomeTrial(); return; }
+            if (raidTrial is "homes" or "homeschute" or "homesgrind") { UpdateHomeTrial(); return; }
             if (raidTrial == "modes") { UpdateModeTrial(); return; }
             if (ServerTrial) { UpdateServerTrial(); return; }
             if (raidTrial == "timmys") { UpdateTimmyTrial(now); return; }

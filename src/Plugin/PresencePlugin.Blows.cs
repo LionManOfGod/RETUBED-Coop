@@ -72,7 +72,7 @@ namespace RetubedCoop
                 (Sharing.Items, "Use what I put down", "use and keep what you put down in the Hub"),
                 (Sharing.Upgrades, "Buy my upgrades", "buy upgrades at your vendo, with your resources"),
                 (Sharing.Spawner, "Use my spawner", "spawn your unlocked items at your vendo, with your resources"),
-                (Sharing.Gear, "Take from my holsters", "take things from your holsters, backpack and body in the Hub")
+                (Sharing.Gear, "Take from my holsters", "take things from your holsters, backpack and body in the Hub, and put things in")
             })
             {
                 sharing[use] = Config.Bind("Sharing", name, Sharing.Who.Friends, "Who may " + what + ". Friends are the players on your friends list. This is for the Hub. In a run everybody shares what is there. The panel beside your vendo in the Hub changes this too.");
@@ -254,7 +254,7 @@ namespace RetubedCoop
                 finally { markStyle = null; }
                 return;
             }
-            if (appliedPhase != Life.Standing || !player || !player.Head) return;
+            if (appliedPhase != Life.Standing || !player || !player.Head || BeingGround(session.LocalId)) return;
             if (knock.Kind == KnockKind.Throw)
             {
                 Throw(player, new Vector3(knock.Ix, knock.Iy, knock.Iz) / LimbMass);
@@ -304,7 +304,7 @@ namespace RetubedCoop
         private static void Beaten(ulong id, Sosig by, Vector3 at, Vector3 push, float damage)
         {
             var one = Singleton<Player>.I;
-            if (!walker || !one || !one.Head) return;
+            if (!walker || !one || !one.Head || walker.session != null && walker.BeingGround(id)) return;
             var source = by.GetDamageSource();
             source.weaponName = RaidBots.WeaponOf(by);
             byte sound = RaidBots.SoundOf(by);

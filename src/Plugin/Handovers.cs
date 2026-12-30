@@ -161,14 +161,18 @@ namespace RetubedCoop
             }
         }
 
-        private bool Offer(Interactable item, ulong owner, byte hand, long now)
+        private bool Offer(Interactable item, ulong owner, byte hand, long now, int slot = -1, ulong from = 0)
         {
             if (refused.Contains(item) || failed.TryGetValue(item, out var past) && now < past.Until) return false;
             byte[] data = null;
             // Bought by this guest, or theirs from the start: nothing to give back later.
             bool yours = hub && (shared.BoughtBy(item, owner) || loans.Owes(item, owner));
             if (yours) hand |= Yours;
-            try { data = Write(item, hand, Vector3.zero); }
+            try
+            {
+                data = Write(item, hand, new Vector3(slot + 1, 0, 0));
+                if (data != null && slot >= 0) BitConverter.GetBytes(from).CopyTo(data, SpinAt);
+            }
             catch (Exception error) { Debug.LogWarning("[Hand] Could not prepare an item. " + error.Message); }
             var id = Guid.NewGuid();
             if (data == null || !session.Give(owner, id, data)) { refused.Add(item); return false; }
@@ -307,6 +311,8 @@ namespace RetubedCoop
                 else shared.ReturnToWorld(entry.Item, 0, Side.None, now);
                 Debug.LogWarning($"[Hand] {entry.Item.name} stayed in the level. state={state}");
             }
+            WatchPuts(now);
+            UpdatePuts(now);
             ReplaceCards();
             UpdateBreaking(now);
             UpdateQuestions(now);
@@ -455,11 +461,15 @@ namespace RetubedCoop
                     bool far = (data[PoseSize] & Far) != 0;
                     var side = (Side)(data[PoseSize] & HandBits);
                     bool scoop = (data[PoseSize] & Scoop) != 0, yours = (data[PoseSize] & Yours) != 0;
+                    // For a pocket or the backpack instead of a hand.
+                    float pocket = BitConverter.ToSingle(data, PoseSize + 1);
+                    bool stow = side == Side.None && pocket >= 1 && pocket <= 256;
+                    byte slot = stow ? (byte)(pocket - 1) : (byte)0;
                     if (Catch(id, data, side, now)) continue;
                     var hand = side == Side.Left ? player.LeftInteractionHand : player.RightInteractionHand;
                     AvatarSource.PrepareDesktopHands(player);
-                    shared.ReleaseStock(side);
-                    item = Read(data, far && !scoop ? null : hand.transform.position, out _, out _, out _);
+                    if (!stow) shared.ReleaseStock(side);
+                    item = Read(data, far && !scoop ? null : stow ? PlaceOf(slot) : hand.transform.position, out _, out _, out _);
                     if (item)
                     {
                         // Contents that are taken out and dropped have to come back too.
@@ -471,11 +481,12 @@ namespace RetubedCoop
                             mine[item] = new Mine { Gift = id };
                         }
                         if (!hub || yours) TakenItems.Home(Everything(item).Select(Seed));
-                        if ((data[PoseSize] & Load) != 0) Insert(item, side);
+                        if (stow) { if (Gifts(BitConverter.ToUInt64(data, SpinAt))) stowing.Add((item, slot, now + 60)); }
+                        else if ((data[PoseSize] & Load) != 0) Insert(item, side);
                         else if (hand.IsHoldingSomething) { if (scoop) Join(hand, item); }
                         else if (far && !scoop) hand.DistanceGrab(item.Root.throwable, InteractionHand.GrabInput.Grip);
                         else Grasp(hand, item, side, now);
-                        if (!scoop) { if (side == Side.Left) leftGot = now; else rightGot = now; }
+                        if (!scoop && !stow) { if (side == Side.Left) leftGot = now; else rightGot = now; }
                         LastItem = item;
                         Sent++;
                         Debug.Log($"[Hand] Received {item.name} in the {side} hand.");
@@ -503,6 +514,7 @@ namespace RetubedCoop
                     Discard(item);
                     Debug.LogWarning("[Hand] The host put this item back into the level.");
                 }
+            WatchPuts(now);
             Report(now);
             Watch(player.LeftInteractionHand);
             Watch(player.RightInteractionHand);
@@ -630,7 +642,7 @@ namespace RetubedCoop
             if (hub && Taken(item)) { Claim(item, entry); return; }
             if (!item) { mine.Remove(item); return; }
             if (leaving) return;
-            if (entry.Declined || !Loose(item)) { entry.LooseSince = 0; return; }
+            if (entry.Declined || !Loose(item) || hub && HubRecyclers.Stays(item)) { entry.LooseSince = 0; return; }
             // Long enough for the game to drop it into a pocket or a bag.
             bool taken = entry.TakenAt != 0 && unchecked(Environment.TickCount - entry.TakenAt) < 1500;
             bool live = taken || Charge.Live(item.gameObject);

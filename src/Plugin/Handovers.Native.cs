@@ -258,7 +258,7 @@ namespace RetubedCoop
                 WorkTerminal(owner, data);
                 return true;
             }
-            if (command is AskFrom or Stripped or AskGear)
+            if (command is AskFrom or Stripped or AskGear or PutIn)
             {
                 session.AnswerLoan(id, LoanState.Settled);
                 Reaching(owner, data, now);

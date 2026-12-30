@@ -95,7 +95,7 @@ namespace RetubedCoop
             return false;
         }
 
-        public void Set(Life phase)
+        public void Set(Life phase, bool keeps = false)
         {
             if (blocked && phase == Life.Standing) hostVisibleSince = Time.timeSinceLevelLoad;
             blocked = phase != Life.Standing;
@@ -108,11 +108,20 @@ namespace RetubedCoop
                 return;
             }
             if (owner.CharacterController) owner.CharacterController.SetMoveVector(Vector3.zero);
+            // Out of the raid alive: what is in these hands goes home.
+            if (keeps) return;
             LetFall(owner.LeftInteractionHand);
             LetFall(owner.RightInteractionHand);
             // A strapped item would fly back to its holster. It lies there until its owner stands again.
             fallenItems.RemoveAll(i => !i || !i.IsHarnessed);
             foreach (var item in fallenItems) item.suppressReharness.Set(.5f);
+        }
+
+        // Everybody leaves. Strapped things that lie beside a downed player go along.
+        internal void Gather()
+        {
+            foreach (var item in fallenItems.ToArray())
+                if (item && item.IsHarnessed && !item.IsInStorage && !item.interactable.IsBeingHeld) item.HarnessedTo.Store(item, false);
         }
 
         private readonly List<Storable> fallenItems = new List<Storable>();

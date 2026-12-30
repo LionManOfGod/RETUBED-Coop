@@ -63,8 +63,20 @@ namespace RetubedCoop
             CompleteGridExit(exit.Player,exit.ToHub,exit.Handle,now);
         }
 
+        // Host: true when everybody leaves a little later, by FinishExit. In a raid players leave one at a time.
+        internal Func<ulong,bool,uint,bool> HoldExit { get; set; }
+        internal bool FinishExit(ulong player, bool toHub, uint handle, long now)
+        {
+            if (host != null || !Playing || Raid) return true;
+            if (!SettleExitGrids(now)) return false;
+            if (toHub) EndRun(now,true);
+            else Advance(now,handle);
+            return true;
+        }
+
         private void CompleteGridExit(ulong player, bool toHub, uint handle, long now)
         {
+            if (!Raid && HoldExit?.Invoke(player,toHub,handle) == true) return;
             if (!SettleExitGrids(now)) return;
             if (Raid)
             {

@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.52.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.53.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -600,6 +600,8 @@ namespace RetubedCoop
             RaidMode.ReleaseFiles();
             MoveTrialHand();
             UpdateLanding();
+            try { UpdateGrind(); }
+            catch (Exception error) { Logger.LogError("[Grind] " + error); grind.Release(); exitPulled = null; raidExit = 0; }
             Reclaims.Update(session, clock.ElapsedMilliseconds);
             ShowCount(clock.ElapsedMilliseconds);
             LogTraffic(clock.ElapsedMilliseconds);
@@ -1131,6 +1133,8 @@ namespace RetubedCoop
                                 frame = greetings.TrialPose(frame,now);
                                 if (deliveries != null) frame = deliveries.Reach(frame);
                             }
+                            // Whoever stands beside the host can put things in these pockets.
+                            if (!guest && !smoke && combat && appearance != null && !session.IsServer(session.LocalId) && Beside(frame.Head)) frame = appearance.Mounts(frame);
                             session.Publish(frame);
                             publishAppearance = true;
                             if (trialLook && guest) appearance.CheckDraw(frame.RightGun);
@@ -1813,7 +1817,7 @@ namespace RetubedCoop
                 if (resend) lastHealthSend = now;
             }
             revive?.BeforeGate(player, items, state.Phase);
-            gate.Set(session.AwaitingHazard ? Life.Down : state.Phase);
+            gate.Set(session.AwaitingHazard ? Life.Down : state.Phase, hostExtracted);
             revive?.AfterGate(player, state.Phase);
             CatchUp(now);
             ShowHolding();

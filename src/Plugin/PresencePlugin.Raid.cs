@@ -101,6 +101,8 @@ namespace RetubedCoop
             if (id != session.LocalId) return;
             hostOut = hostExtracted = true;
             session.MarkOwn(PoseSession.RaidMark.Extracted);
+            StopGrind();
+            KeepHands();
             local.Retire();
             Forget(id);
         }
@@ -192,7 +194,8 @@ namespace RetubedCoop
             string text = "";
             if (session.Raid && session.Playing && (guest || !session.Server))
             {
-                if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + (plan == null ? "\nThe raid ends when everyone else has left." :
+                if (raidExit != 0 && grind.On) text = $"Leaving in {Mathf.CeilToInt(grind.Left)}\nYou keep what you wear and hold.";
+                else if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + (plan == null ? "\nThe raid ends when everyone else has left." :
                     $"\nBack to the Hub in {Mathf.Max(0, (int)((hostOutAt + WaitAtExitMs - clock.ElapsedMilliseconds + 999) / 1000))}. Whoever is still inside plays on.");
                 else if (session.ExitAlarm.State == 1) text = $"The last exit opens in {(session.ExitAlarm.Remaining + 999) / 1000}";
             }

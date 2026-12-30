@@ -29,6 +29,8 @@ namespace RetubedCoop
                 handovers.Enemies = enemies;
                 handovers.Views = viewsByPlayer;
                 handovers.Down = id => BodyFor(id) != null;
+                handovers.PocketAt = index => appearance?.PocketAt(index);
+                handovers.Gone = id => GotOut(id) || session.IsServer(id);
                 handovers.TakeOff = (index, content) => appearance?.TakeOff(index, content);
                 Handovers.TrialHeal = (id, share) => targets[id].Member.Heal(targets[id].Member.Maximum * share);
                 handovers.TrialHurt = id => targets[id].RecordHit(targets[id].Id, targets[id].Member.Maximum * .505f);

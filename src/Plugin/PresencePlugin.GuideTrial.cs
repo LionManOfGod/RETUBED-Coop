@@ -110,7 +110,7 @@ namespace RetubedCoop
                 var forward = Vector3.ProjectOnPlane(chest.forward, Vector3.up).normalized;
                 var middle = new GameObject("Trial middle").transform;
                 middle.position = chest.position + Vector3.down * .2f;
-                StashPanel.Capture(middle.position + forward * side * 1.05f + Vector3.up * .1f, middle, name, 0, 2, 82);
+                StashPanel.Capture(middle.position + forward * side * 1.05f + Vector3.up * .1f, middle, name, 0, 2, 100);
                 Destroy(middle.gameObject);
             }
             GearPrint.TrialWanted = true;
@@ -134,7 +134,7 @@ namespace RetubedCoop
                 view.TrialPack = view.TrialRig = 0;
                 view.TrialWear.Clear();
                 view.TrialWear[0] = Id("SosigHeadwear_LightHelmet");
-                view.TrialWear[1] = Id("SosigHeadwear_MediumEyepro");
+                view.TrialWear[1] = Id(Environment.GetEnvironmentVariable("RETUBED_LAB_FACE") ?? "SosigHeadwear_MediumEyepro");
                 yield return new WaitForSeconds(1);
                 Body("body-" + side + ".png", side == "front" ? 1 : -1);
                 view.TrialRig = firstRig;

@@ -7,7 +7,7 @@ namespace RetubedCoop
     // Beside each vendo: who may use this player's things. Everybody can read it, and only its owner can press it.
     internal sealed class SharePanel
     {
-        private static readonly string[] Names = { "Open the stash", "Use dropped items", "Buy upgrades", "Use the spawner", "Take from holsters" }, Choices = { "No one", "Friends", "Anyone" };
+        private static readonly string[] Names = { "Open the stash", "Use dropped items", "Buy upgrades", "Use the spawner", "Use the holsters" }, Choices = { "No one", "Friends", "Anyone" };
         private const float Scale = .0011f, Lean = 15;
         private readonly RectTransform root;
         private readonly Image[] buttons = new Image[Sharing.Uses * 3];

@@ -46,14 +46,14 @@ namespace RetubedCoop
             this.catalog = catalog;
             this.vendo = vendo;
             this.guest = guest;
-            session.Answering = (from, data) => Reclaims.Answer(session, from, data) ?? Answer(from, data);
+            session.Answering = (from, data) => PresencePlugin.Answers(session, from, data) ?? HubRecyclers.Hear(from, data) ?? Answer(from, data);
             current = this;
             session.StationError = error => Debug.LogWarning("[Station] " + error);
         }
 
         internal void Dispose()
         {
-            session.Answering = (from, data) => Reclaims.Answer(session, from, data);
+            session.Answering = (from, data) => PresencePlugin.Answers(session, from, data);
             if (current == this) current = null;
             session.SetCard(new StationCard());
         }

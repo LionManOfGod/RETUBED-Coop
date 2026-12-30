@@ -11,12 +11,15 @@ namespace RetubedCoop
         private float nextLandingLook;
         private HubStations stations;
         private StationDesk desk;
+        private HubRecyclers recyclers;
         private PoseSession deskSession;
         internal static long Clock => walker.clock.ElapsedMilliseconds;
 
         private void CloseStations()
         {
             desk?.Dispose();
+            recyclers?.Dispose();
+            recyclers = null;
             stations?.Dispose();
             desk = null;
             stations = null;
@@ -37,9 +40,13 @@ namespace RetubedCoop
                 {
                     desk?.Dispose();
                     desk = room == null || shared == null ? null : new StationDesk(room, shared.Catalog, stations.Machine, guest);
+                    recyclers?.Dispose();
+                    recyclers = desk == null ? null : new HubRecyclers(room, shared, stations, guest,
+                        item => Handovers.Echo(item) || hubLoans?.Away(item) == true || handovers?.Returning(item) == true);
                     deskSession = room;
                 }
                 desk?.Update();
+                recyclers?.Update(Clock);
                 stations.Update(room, shared?.Catalog, player, Clock, handovers == null ? null : handovers.Borrowed);
             }
             catch (Exception error)

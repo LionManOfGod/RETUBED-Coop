@@ -57,3 +57,10 @@ Requested by the owner on 2026-12-25. In the code since 0.17.0. Desktop test gam
 3. The longer landing, with the lever, screen and grinder at the end. Try the walk and the look in the game first.
 4. Stations that show name, upgrades and stash, for looking only.
 5. Permissions, then use by others.
+
+## Recyclers in the Hub
+
+The game opens the basket only where the recycler's screen is open. What a guest lets go of is moved by the host's game, so a basket that was shut
+there let items fall past it. `HubRecyclers` tells everybody who has which recycler open (call 20), and each game opens that basket. The host counts
+what lies in it (call 21). A guest's Recycle button sends those items to the host (call 22), which removes them once and answers with their worth.
+The owner's **Use the spawner** choice decides who may do it. With a host before 0.53.0, a guest keeps the item in its own basket and recycles it itself.

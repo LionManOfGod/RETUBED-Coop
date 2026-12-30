@@ -32,7 +32,7 @@ namespace RetubedCoop
             internal Temper[] Each;
         }
 
-        // What makes one member different from the next. The stats are the game's own, from 1 to 10. Health is the same for all.
+        // What makes one member different from the next. The stats are the game's own, from 1 to 10. Endure has their health.
         internal sealed class Temper
         {
             // Speed; strength and recoil; eyes and ears; reflexes; aim; pain and stagger; nerve.
@@ -79,16 +79,16 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // Thinks he is in charge, until something moves.
-                    new Temper(4, 3, 3, 2, 2, 2, 2, 3.5f, 8, 30, .3f, .8f, 3, 5)
+                    new Temper(4, 3, 3, 3, 4, 2, 2, 1.75f, 8, 30, .3f, .8f, 3, 5)
                         { Guns = new[] { "G17Gen3" }, Wears = new[] { "SosigHeadwear_HardHat", "SosigBackpack_HEDCSling" } },
-                    // Cheerful. Hits nothing, but nothing gets him down for long.
-                    new Temper(5, 2, 2, 3, 1, 5, 4, 4.5f, 6, 20, .3f, .9f, 4, 2)
+                    // Cheerful. Hits little, but nothing gets him down for long.
+                    new Temper(5, 2, 2, 4, 3, 5, 4, 2.25f, 6, 20, .3f, .9f, 4, 2)
                         { Guns = new[] { "Model37_Stakeout" }, Wears = new[] { "SosigHeadwear_BaseballCap_Yellow", "SosigBackpack_FoodBag" } },
                     // His feet hurt, so he is slow, and every scratch is a drama. Too lazy to let go of the trigger.
-                    new Temper(2, 4, 2, 1, 2, 1, 3, 3.5f, 15, 50, .6f, 1.4f, 1, 4)
+                    new Temper(2, 4, 2, 3, 4, 1, 3, 1.75f, 15, 50, .6f, 1.4f, 1, 4)
                         { Guns = new[] { "HPoint380" }, Wears = new[] { "SosigHeadwear_HardHat", "SosigBackpack_WorkPack" } },
                     // Hears everything, shoots at all of it and runs the furthest.
-                    new Temper(7, 1, 8, 7, 1, 1, 1, 5, 20, 50, .2f, .5f, 4.5f, 8)
+                    new Temper(7, 1, 8, 8, 3, 1, 1, 2.5f, 20, 50, .2f, .5f, 4.5f, 8)
                         { Guns = new[] { "PPC" }, Wears = new[] { "SosigHeadwear_LightEyepro", "SosigBackpack_HSling" } },
                 } },
             new Style { Name = "Warden", Shirt = "wardens", Ammo = 3, Least = 3, Most = 3, Door = 2, Gap = 1.2f,
@@ -96,13 +96,13 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // The leader. Sharp all round, two or three rounds at a time.
-                    new Temper(5, 5, 7, 6, 8, 6, 9, .7f, 2, 3, .5f, 1, .6f, 0)
+                    new Temper(5, 5, 7, 8, 9, 6, 9, 0.35f, 2, 3, .5f, 1, .6f, 0)
                         { Vest = true, Guns = new[] { "M4A1" }, Wears = new[] { "SosigHeadwear_MediumHelmet", BotGear.Vest, "SosigBackpack_HEDCSling" } },
                     // Bored. In no hurry and slow to notice, but he does not flinch and does not miss much.
-                    new Temper(3, 5, 4, 3, 8, 8, 10, .6f, 1, 3, .8f, 1.6f, .3f, 0)
+                    new Temper(3, 5, 4, 6, 9, 8, 10, 0.3f, 1, 3, .8f, 1.6f, .3f, 0)
                         { Vest = true, Guns = new[] { "AKM", "AK74" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", BotGear.Vest, "SosigBackpack_HSling" } },
                     // By the book. Watches and listens, and always shoots three.
-                    new Temper(5, 4, 9, 6, 6, 5, 7, 1, 3, 3, .6f, .9f, .8f, 0)
+                    new Temper(5, 4, 9, 8, 8, 5, 7, 0.5f, 3, 3, .6f, .9f, .8f, 0)
                         { Vest = true, Guns = new[] { "M4A1", "SterlingMk4" }, Wears = new[] { "SosigHeadwear_LightHelmet", BotGear.Vest, "SosigBackpack_Rack" } },
                 } },
             new Style { Name = "Breaker", Shirt = "breakers", Ammo = 4, Least = 3, Most = 3, Door = .4f, Gap = .35f,
@@ -110,13 +110,13 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // Charges in first and sprays.
-                    new Temper(8, 7, 3, 6, 3, 7, 10, 2.6f, 12, 30, .2f, .5f, 2.4f, 0)
+                    new Temper(8, 7, 3, 8, 5, 7, 10, 1.3f, 12, 30, .2f, .5f, 2.4f, 0)
                         { Guns = new[] { "P90_USG", "P90_Tactical" }, Wears = new[] { "SosigHeadwear_OldGasMask1", "SosigBackpack_Russo" }, Grenade = true, Blade = "SosigRapier" },
                     // Laughs when he is hit. Pain hardly slows him.
-                    new Temper(6, 6, 4, 5, 5, 10, 9, 1.8f, 6, 14, .3f, .7f, 1.6f, 0)
+                    new Temper(6, 6, 4, 7, 7, 10, 9, 0.9f, 6, 14, .3f, .7f, 1.6f, 0)
                         { Guns = new[] { "SterlingMk4", "SterlingMk5", "AKM" }, Wears = new[] { "SosigHeadwear_OldGasMask2", "SosigBackpack_Bandito" }, Bomber = true, Blade = "Kabartana" },
                     // Slow and heavy. Hard to move. A gun with a big magazine in each hand, and he holds both triggers down.
-                    new Temper(3, 10, 5, 3, 7, 9, 10, 3.2f, 18, 40, .4f, .9f, .4f, 0)
+                    new Temper(3, 10, 5, 5, 8, 9, 10, 1.6f, 18, 40, .4f, .9f, .4f, 0)
                         { Twin = true, Guns = new[] { "M4A1", "SCARL_CQC", "AKM" }, Wears = new[] { "SosigHeadwear_OperatorGasmask", "SosigBackpack_WorkPack" } },
                 } },
             new Style { Name = "Magpie", Shirt = "magpies", Ammo = 2, Least = 2, Most = 2, Door = .8f, Gap = .6f,
@@ -124,10 +124,10 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // Greedy. Good eyes for anything worth having, and bullets cost money.
-                    new Temper(5, 4, 7, 5, 5, 4, 5, 2, 3, 8, .5f, 1.1f, 2.5f, 3)
+                    new Temper(5, 4, 7, 7, 7, 4, 5, 1, 3, 8, .5f, 1.1f, 2.5f, 3)
                         { Guns = new[] { "SterlingMk7", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_BaseballCap_Green", "SosigBackpack_WorkPack" } },
                     // Nervous. Quick on his feet, mostly away from here.
-                    new Temper(8, 2, 6, 7, 3, 2, 1, 2.8f, 6, 14, .3f, .9f, 4, 7)
+                    new Temper(8, 2, 6, 8, 5, 2, 1, 1.4f, 6, 14, .3f, .9f, 4, 7)
                         { Guns = new[] { "Vz61Skorpion", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_FoodBag" } },
                 } },
             new Style { Name = "Stalker", Names = new[] { "Stalker", "Berserker", "Sniper" }, Shirt = "", Ammo = 4, Least = 3, Most = 3, Door = .3f, Gap = .3f,
@@ -135,13 +135,13 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // Quiet, quick and patient. He hears and sees you first, but he cannot take much.
-                    new Temper(8, 5, 9, 8, 8, 3, 6, .7f, 3, 6, .3f, .6f, .6f, 0)
+                    new Temper(8, 5, 9, 9, 9, 3, 6, 0.35f, 3, 6, .3f, .6f, .6f, 0)
                         { Vest = true, Guns = new[] { "Vz68Skorpion", "P90_USG", "SterlingMk5" }, Wears = new[] { "SosigHeadwear_OldGasMask3", BotGear.Vest, "SosigBackpack_RifleBagShort" }, Blade = "Kabartana" },
                     // Loud, fast and hard to stop. The best helmet, face shield and vest there are. The vest takes the place of a shirt.
                     new Temper(10, 10, 6, 9, 1, 10, 10, 0, 1, 1, 1, 1, 0, 0)
                         { Fists = true, Vest = true, Guns = new[] { "BrassKnuckles_Beat" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigHeadwear_FaceShield", BotGear.Vest, BotGear.Trousers, "SosigBackpack_WorkPack" } },
                     // Patient. Sees everything far away, and is helpless when somebody stands next to him.
-                    new Temper(6, 3, 10, 5, 10, 3, 5, 0, 1, 1, 3, 5, 0, 0)
+                    new Temper(6, 3, 10, 7, 10, 3, 5, 0, 1, 1, 3, 5, 0, 0)
                         { Scoped = true, Vest = true, Light = true, Guns = new[] { "M24A2" }, Wears = new[] { "SosigHeadwear_BaseballCap_Green", BotGear.Vest, BotGear.Trousers, "SosigBackpack_RifleBagLong" } },
                 } },
         };

@@ -269,6 +269,7 @@ namespace RetubedCoop
             bot.Stats = Object.Instantiate(stats);
             var temper = bot.Temper;
             temper.Give(bot.Stats);
+            Endure(bot, temper.Fists);
             body.stats = bot.Stats;
             body.AddToSquad(squad, number == 1);
             LagLog.Step("squad: nerves");

@@ -53,6 +53,7 @@ namespace RetubedCoop
         private readonly Dictionary<Interactable, ulong> owed = new Dictionary<Interactable, ulong>();
         private readonly Func<ulong, Interactable, SharedItems, bool> save;
         private VendoObjectSensor[] sensors;
+        private int built;
         private long travelSince;
 
         internal int Hidden => lent.Values.Count(l => l.Hidden.On);
@@ -171,9 +172,13 @@ namespace RetubedCoop
         // Something lying on a Hub machine is being sold or scanned there.
         private bool Sensed(Interactable item)
         {
-            sensors ??= Object.FindObjectsByType<VendoObjectSensor>(FindObjectsSortMode.None);
+            if (sensors == null || built != HubStations.Built)
+            {
+                built = HubStations.Built;
+                sensors = Object.FindObjectsByType<VendoObjectSensor>(FindObjectsSortMode.None);
+            }
             foreach (var sensor in sensors)
-                if (sensor && sensor.isActiveAndEnabled && sensor.SensedObjects != null)
+                if (sensor && sensor.isActiveAndEnabled && !HubRecyclers.Counts(sensor) && sensor.SensedObjects != null)
                     foreach (var group in sensor.SensedObjects)
                         foreach (var body in group)
                             if (body && (body == item.virtualRigidbody || body.gameObject == item.gameObject)) return true;
@@ -216,7 +221,7 @@ namespace RetubedCoop
                 if (refused) Debug.Log($"[Loan] The host cannot share {(item ? item.name : "an item")}. It stays here.");
                 return;
             }
-            TakenItems.Add(loan.Record, false);
+            if (!HubRecyclers.Spent(loan.Record)) TakenItems.Add(loan.Record, false);
             if (item && item.Root.IsBeingHeld) item.Root.ForceDrop();
             foreach (var member in loan.Members)
             {

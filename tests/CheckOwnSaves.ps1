@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','walk','bots','rates','cost','squadcost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','server','servermods','timmys','modes','doors','besthost','besthostfail','takeover')][string]$Raid = '',
+    [ValidateSet('','exit','death','walk','bots','rates','cost','squadcost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','homeschute','homesgrind','server','servermods','timmys','modes','doors','besthost','besthostfail','takeover')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -258,6 +258,8 @@ foreach ($run in $runs) {
         elseif ($Raid -eq 'servermods') { if ($run.Role -eq 'host') { 'opened a room by itself','left the empty level','stopped and stays closed' } else { 'hears of the server''s mods','may not stay without','left the server''s level' } }
         elseif ($Raid -eq 'server') { if ($run.Role -eq 'host') { 'opened a room by itself','starts by itself','runs level 1 without a player','came back to the Hub after','came back from the range','came back from the raid','left the empty level','opened a new room after','stopped and stays closed' } else { 'sees only the other player','hears of the server''s mods','may not stay without','plays the level that the lever','went on from the scoreboard','is back in the Hub after','went to a range and back','is in a raid as squad','left the server''s level' } }
         elseif ($Raid -eq 'homes') { 'respawned at'; if ($run.Role -eq 'host') { 'plays on after the guest left the level','closed the room in the middle of a level','hosted a room from the wrist menu','saw the same on the wrist' } else { 'left the room in the Hub','joined the room from','left in the middle of a level','joined the running level','after the host left' } }
+        elseif ($Raid -eq 'homesgrind') { 'was ground on the way to level 1','kept everything on the way to level 2','kept everything on the way to the Hub','was ground on the way to the raid','kept everything on the way to the Hub after the raid'; if ($run.Role -eq 'host') { 'in the backpack','in a pocket','still holds the knife' } else { 'got a magazine' } }
+        elseif ($Raid -eq 'homeschute') { if ($run.Role -eq 'host') { 'sees the basket open with both','was paid','keeps its machine to itself' } else { 'and it stayed in','recycled both for','recycled at the host''s machine','may only look when' } }
         elseif ($Raid -eq 'triohub') { if ($run.Role -eq 'host') { 'gave one item to one of two guests','sold one upgrade to two guests' } else { 'took an item out of the other guest''s stash','has its own things back','at level' } }
         elseif ($Raid -eq 'timmys') { if ($run.Role -eq 'host') { 'fire and reload','pick up his gun again','with the rounds that were left' } else { 'sees all four guns' } }
         elseif ($Raid -eq 'goals') { if ($run.Role -eq 'host') { 'saw every squad do what it is after' } }
@@ -316,7 +318,7 @@ foreach ($run in $runs) {
         # The game lists an enemy that it does not have.
         if ($stack -match 'Parameter name: profile' -and $stack -match 'Footlong\.SosigSpawner\.SpawnAsync') { $native++; continue }
         # Who leaves a level at once is still in its first room, which waits for them to walk out.
-        if ($Raid -in 'homes','server','servermods','modes','besthost','besthostfail','takeover','trioraid' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
+        if ($Raid -in 'homes','homesgrind','server','servermods','modes','besthost','besthostfail','takeover','trioraid' -and $stack -match 'Footlong\.FacilitySpawnRoom\.WaitAndGiveEquipment') { $native++; continue }
         # The game destroys the old hands before it drops what they hold.
         if (($Real -or $Travel -or $Late) -and $stack -match 'Footlong\.Throwable\.GetFinalThrowVelocity .*\n.*Throwable\.Throw .*\n.*HoldingPhysicsStop') { $native++; continue }
         # The same, when the old level's item goes before the hand lets go of it.

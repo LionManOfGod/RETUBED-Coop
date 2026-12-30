@@ -94,6 +94,15 @@ namespace RetubedCoop
             return content == 0 ? float.MaxValue : best;
         }
 
+        // From this point to the backpack on their back.
+        internal float PackDistance(Vector3 point)
+        {
+            if (shown == null || !built || shown.Worn[4] == 0 || (markers[0].position - point).sqrMagnitude > 2 * 2 || parts[4] == null) return float.MaxValue;
+            float best = float.MaxValue;
+            foreach (var visual in parts[4].Visuals) if (visual) best = Mathf.Min(best, HeldSolid.Distance(visual.transform, point));
+            return best;
+        }
+
         internal int TrialPouches => parts[3]?.PouchCount ?? 0;
         internal int TrialPile(int side) => shown == null ? 0 : Enumerable.Range(0, shown.VisibleCount)
             .Count(i => shown.StackSide(i) == side && parts[Appearance.Slots + i]?.Visuals.Count > 0);

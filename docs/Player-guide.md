@@ -136,11 +136,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.52.0 uses network protocol 108.
+Version 0.53.0 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.52.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.53.0. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -161,7 +161,8 @@ These came with versions 0.8.0 to 0.52.0. They still need checking on two headse
   look at the stash and the upgrades. If the owner allows it, take things out or put them in, buy upgrades or use the
   spawner. That uses the owner's resources. The stash by the mirror is always your own.
 - **Vendos are the game's own** — A friend's vendo has the same screens, shelf and recycler as yours, with their resources,
-  upgrades and items on it. What you recycle there goes to them. Only ChipR is left out: upload blueprints at your own.
+  upgrades and items on it. What you recycle there goes to them.
+  While one player uses a recycler, its basket opens for everybody and holds what anybody they allow throws in. Only ChipR is left out: upload blueprints at your own.
 - **Smoother over the internet** — Other players and enemies move evenly when the connection does not. When a guest
   shoots a moving enemy, the shot counts for where the guest saw it, up to half a second back.
 - **Shared upgrades** — Everybody plays with the best level that anyone in the room has of each base upgrade. Each save
@@ -230,6 +231,7 @@ These came with versions 0.8.0 to 0.52.0. They still need checking on two headse
   sound, when they join and at each new level.
 - **Footsteps** — You hear other players and enemies move. Players' lower bodies hop along like the
   game's characters. Their heads stay where they really are.
+- **Put things in** — Let go of an item at a friend's empty holster, pouch or backpack and it goes in. In the Hub, **Use the holsters** on their sharing panel decides who may.
 - **Items** — Take items from your friend's hands, holsters and body. A held item is solid
   to the other player's items.
 - **Shared guns** — You can both hold one gun and work its slide, magazine and grips. Both of
@@ -347,18 +349,20 @@ still inside takes over: after a loading screen everybody inside goes on at the 
   Each one has his own stats, guns, gear and words. Learn who is who: Timmy 4 hears everything and panics, Warden 2 is slow to notice but
   aims well, and Breaker 3 is hard to stop.
   Breaker 1 drops a live grenade when he dies, Breaker 2 throws grenades and Breaker 3 has a big gun in each hand.
-  Every enemy runs from a live grenade.
-  - *Timmies*: three or four in yellow shirts. Full-auto, terrible aim, easily scared. They get lost, and run to a friend when hurt, shooting wildly behind them.
+  Every enemy runs from a live grenade. All of them last like the Warehouse boss: 150 health, half damage from hits, and slow bleeding. A guard has 100.
+  The Berserker has 300 health, and his armor on top.
+  - *Timmies*: three or four in yellow shirts. Full-auto, poor aim, easily scared. They get lost, and run to a friend when hurt, shooting wildly behind them.
   - *Wardens*: three. Slow, quiet, short aimed bursts. They guard a place, and hunt whoever they spot.
   - *Breakers*: three. Straight through the door together. They run toward gunfire up to 85 m away. They shoot even when a guard is in the way, and hunt civilians.
   - *Magpies*: two. Nervous, and hard to pin down. They steal valuables and leave with them. Kill them and they drop it all.
-  - *Berserker*, with the Stalker: brass knuckles, helmet, face shield and a vest that stops pistol rounds. Comes after you on foot and punches, 25 damage a blow, and throws you back. When nothing is between you in a straight line he plants his feet for a moment and charges at 10 m/s, for 40 damage. He can hardly turn, so step aside. The next charge is at least 6 seconds away. When one of his friends dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, if there is a straight way through the air. He can hardly change his course, and whoever steps aside lets him fly into the wall. Where the air between you is open, he climbs and dives at you from above. That does 80 damage. Leg shots break the charge. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
+  - *Berserker*, with the Stalker: brass knuckles, helmet, face shield and a light vest. Comes after you on foot and punches, 25 damage a blow, and throws you back. When nothing is between you in a straight line he plants his feet for a moment and charges at 10 m/s, for 40 damage. He can hardly turn, so step aside. The next charge is at least 6 seconds away. When one of his friends dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, if there is a straight way through the air. He can hardly change his course, and whoever steps aside lets him fly into the wall. Where the air between you is open, he climbs and dives at you from above. That does 80 damage. Leg shots break the charge. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
   - *Sniper*, with the Stalker: an M24 from far away. A red laser warns about a second before each shot.
   - *Stalker*: Follows whoever is alone or badly hurt, out of sight, strikes from behind, and runs when you look at it, shooting back as it goes.
     Its steps and the doors it opens make no sound.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.
 - **Name tags** — Only players have them. Bots have none.
+- **Leaving** — An exit's lever grinds you slowly for ten seconds, and nobody can hurt you meanwhile. What you wear and what is in your hands goes home with you.
 - **Limits** — Up to twelve players. Bots do not loot or use exits yet. So far raids have only
   been tested on a desktop with two copies of the game.
 
@@ -377,6 +381,7 @@ There is nothing to install beside the mod, and the server runs only while the g
 
 - **Network use** — The room stays open until you click **Stop server** or close the game, and opens again by itself after a lost
   connection. If anyone can join, strangers can too. It sends what any host sends, except a voice of its own. See [what the mod sends](#what-the-mod-sends).
+- **The grinder takes everybody** — A new level, the way home and the start of a run grind all players at once, where they stand. You keep what you wear and hold, and nobody can hurt you or be hurt meanwhile. In the Hub it starts when the ten seconds are over.
 - **Levels** — Anyone in the room can pick a level, range or raid and pull the lever. The countdown gives the others time to
   pull it again and call it off. At the scoreboard anyone can continue. After a minute the server does it.
 - **Host settings** — A page of the window has friendly fire, the difficulty and how often bot squads appear. They also work while

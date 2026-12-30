@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.53.0, protocol 108.1 (2026-12-30)
+
+- `-Raid homeschute`, two desktop games, headset at 1.83 m: a guest opened its recycler and the host's game opened it too. A knife that the host had, and a magazine nobody else had seen, both stayed in the basket and were counted. Pressing Recycle twice paid once and left nothing in either game. At the host's machine the guest recycled the host's knife and the host was paid. After the host chose No one, the basket stayed shut and the button refused.
+- `-Raid homesgrind`, two desktop games, headset at 1.83 m: each put things into the other's pocket, and the guest put a knife into the host's backpack. Both held a knife and were ground at the start of the run after the full countdown, on the way to level 2, home, into a raid and at the raid's exit (ten seconds). A blow in the machine did nothing. Knife, belt, backpack and their contents were still there after each trip.
+- The same run: every squad had 150 health and took half of a hit, the Berserker 300. Their new aim was only built.
+- `-Stations`, `-Raid besthost` and `-Raid server` (three games) passed again. Blades, guns and shots against a player in the grinder were only read, a punch was tried.
+- The code tests passed.
+- Not tried: real headsets, two PCs, a third player, and a host with an older version.
+
 ## 0.52.0, protocol 108.1 (2026-12-29)
 
 - The mirror's clothes panel has a helmet and a face slot, which are the player's own, and six slots for pieces of outfits. Two desktop games, headset at 1.83 m (223 s): a hand put an outfit into a slot and took it out, a slot refused an outfit without that piece, helmet and goggles went on, pieces of two outfits were mixed, the picture data had each piece where it belongs, a second outfit pushed the first one out, the slots were full again after the panel was rebuilt, and the guest got each mix with the same ID.

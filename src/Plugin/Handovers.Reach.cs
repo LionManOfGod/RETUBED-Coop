@@ -160,6 +160,7 @@ namespace RetubedCoop
         private bool Reaching(ulong owner, byte[] data, long now)
         {
             byte command = data[PoseSize];
+            if (HearPut(owner, data, now)) return true;
             if (command == AskFrom && data.Length == HeaderSize + 10)
             {
                 ulong from = BitConverter.ToUInt64(data, HeaderSize);

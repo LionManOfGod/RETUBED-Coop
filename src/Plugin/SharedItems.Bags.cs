@@ -185,6 +185,13 @@ namespace RetubedCoop
         }
 
         // In the Hub the host keeps its own item, hidden, while a guest has the real one.
+        internal Interactable BySeed(int seed)
+        {
+            foreach (var entry in bodies)
+                if (entry.Key && !entry.Value.Suspended && entry.Key.TryGetComponent<SerializableObjectRoot>(out var root) && root.InstanceSeed == seed) return entry.Key;
+            return null;
+        }
+        internal bool Hidden(Interactable item) => item && bodies.TryGetValue(item,out var body) && body.Away;
         internal void SetAway(Interactable item, bool away)
         {
             if (!item || !bodies.TryGetValue(item,out var body)) return;

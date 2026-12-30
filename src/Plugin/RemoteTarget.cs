@@ -73,9 +73,11 @@ namespace RetubedCoop
         // Hits on other players never get there, so their callers apply the same.
         internal static float NativeScale => Player.PlayerDamageScale * (Singleton<Platform>.I.IsDevice ? 1 : 3);
 
+        // In the machine on the way to the next level.
+        internal bool Safe;
         public void RecordHit(Entity attacker, float damage, string kind = "ballistic", Vector3? at = null)
         {
-            if (!Active || !(damage > 0) || float.IsInfinity(damage) || FriendlyFire.Stops(attacker, entity)) return;
+            if (!Active || Safe || !(damage > 0) || float.IsInfinity(damage) || FriendlyFire.Stops(attacker, entity)) return;
             damage *= 1f - Resistance;
             Member.Damage(damage);
             LastAttacker = attacker;

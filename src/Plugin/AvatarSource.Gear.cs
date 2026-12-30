@@ -28,6 +28,9 @@ namespace RetubedCoop
             }
         }
 
+        // Numbered as the other players hear about them.
+        internal Pocket PocketAt(int index) => index == 0 ? leftHolster : index == 1 ? rightHolster : index >= 2 && index - 2 < mounts.Length ? mounts[index - 2] : null;
+
         // Another player pulls something out of a pocket or off this body. A stack
         // comes apart, and whoever took it gathers the pieces.
         internal List<Interactable> TakeOff(byte index, uint content)

@@ -40,6 +40,14 @@ namespace RetubedCoop
         internal FriendStash StashOf(ulong id) => spots.FirstOrDefault(s => s.Owner == id && s.Stash != null)?.Stash;
         internal FriendVendo VendoOf(ulong id) => spots.FirstOrDefault(s => s.Owner == id && s.Vendo != null)?.Vendo;
 
+        // Goes up with each machine that is put here.
+        internal static int Built { get; private set; }
+        internal IEnumerable<(ulong Owner, Vendo Machine)> Machines(ulong self)
+        {
+            if (machine) yield return (self, machine);
+            foreach (var spot in spots) if (spot.Vendo != null && spot.Vendo.Machine) yield return (spot.Owner, spot.Vendo.Machine);
+        }
+
         internal HubStations(HubLanding landing)
         {
             this.landing = landing;
@@ -108,6 +116,7 @@ namespace RetubedCoop
             Free(station);
             var spot = spots[station];
             spot.Owner = owner;
+            Built++;
             spot.Lit = new GameObject("Station " + (station + 1));
             spot.Lit.transform.SetParent(root, false);
             HubLanding.Place(station, false, out var front, out var facing);

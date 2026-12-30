@@ -154,6 +154,8 @@ namespace RetubedCoop
             Before(typeof(ItemSpawner), nameof(ItemSpawner.SpawnItem), nameof(Spawns));
             Before(typeof(UpgradeModal), nameof(UpgradeModal.DoUpgrade), nameof(Upgrades));
             Before(typeof(RecyclR), nameof(RecyclR.DoRecycle), nameof(Recycles));
+            Before(typeof(RecyclR), "Update", nameof(Recycles)); // The basket stays shut too.
+            HubRecyclers.Patch(patch);
             patch.Patch(AccessTools.Method(typeof(UpgradePanel), nameof(UpgradePanel.UpdatePrice)), postfix: Hook(nameof(Priced)));
             patch.Patch(AccessTools.Method(typeof(PlayerResources), nameof(PlayerResources.SetItem)), postfix: Hook(nameof(Offered)));
             // The levels on the upgrade screens are its owner's.
@@ -201,7 +203,7 @@ namespace RetubedCoop
         private static bool Gives(VendOsApp __instance, Currencies total)
         {
             if (!(Of(__instance) is { } it)) return true;
-            it.Move(total, true);
+            if (total.Meat != 0 || total.Metal != 0 || total.Mustard != 0) it.Move(total, true);
             return false;
         }
 

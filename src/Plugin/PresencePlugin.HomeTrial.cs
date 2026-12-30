@@ -26,7 +26,7 @@ namespace RetubedCoop
         {
             if (trioStarted || !session.PartyReady && !guest || !session.HasPage || session.Tracks.Count != 1) return;
             trioStarted = true;
-            StartCoroutine(Guarded(Nested(guest ? HomeGuest() : HomeHost())));
+            StartCoroutine(Guarded(Nested(raidTrial == "homesgrind" ? GrindAll2() : raidTrial == "homeschute" ? guest ? ChuteGuest() : ChuteHost() : guest ? HomeGuest() : HomeHost())));
             StartCoroutine(HomeFault());
         }
 

@@ -94,17 +94,25 @@ namespace RetubedCoop
 
         // ---- Berserker
 
-        // He has more health than others. Apart from that only his armor protects him.
-        // A guard has 100.
-        private const float Health = 200;
+        // They last like the game's own boss in the Warehouses: more health than a guard's 100, half of every hit, and they
+        // bleed slowly. The Berserker has twice their health, and his armor on top.
+        private const float BossHealth = 150, BossResists = .5f, BossBleeds = .6f, Health = 300;
+        private static void Endure(Bot bot, bool berserker)
+        {
+            void Set(string name, float value) => AccessTools.Field(typeof(SosigStatsProfile), name).SetValue(bot.Stats, value);
+            float health = berserker ? Health : BossHealth;
+            Set("_mustardVolume", health);
+            Set("_damageResistance", BossResists);
+            Set("_bleedingMultiplier", BossBleeds);
+            bot.Body.body.SetMustard(health);
+            Debug.Log($"[Bots] {bot.Name} has {bot.Body.body.Mustard:F0} health, takes {1 - bot.Stats.DamageResistance:P0} of a hit and bleeds {BossBleeds:P0}.");
+        }
+
         private static void Toughen(Bot bot)
         {
-            void Set(string name, object value) => AccessTools.Field(typeof(SosigStatsProfile), name).SetValue(bot.Stats, value);
-            Set("_mustardVolume", Health);
-            bot.Body.body.SetMustard(Health);
             var parts = Object.Instantiate(bot.Body.linkStats ? bot.Body.linkStats : SosigLinkStatsProfile.Default);
-            // Only what he wears protects him.
-            Plate(parts);
+            // Light, so that pistols count.
+            Plate(parts, true);
             bot.LinkStats = bot.Body.linkStats = parts;
             bot.Body.body.links[2].UpdateLinkMaterial();
             Upright(bot.Body);

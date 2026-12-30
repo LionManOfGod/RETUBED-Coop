@@ -32,6 +32,9 @@ namespace RetubedCoop
         // Guest: whether the host still counts on getting this back.
         internal bool Borrowed(Interactable item) => hub && item && mine.TryGetValue(item, out var entry) && entry.Gift != Guid.Empty;
 
+        // Guest: this goes back to the host as soon as it lies somewhere.
+        internal bool Returning(Interactable item) => hub && item && mine.TryGetValue(item, out var entry) && entry.Gift != Guid.Empty && !entry.Declined && !HubRecyclers.Stays(item);
+
         private void PutAside(Guid id, Away entry)
         {
             var escrow = new Escrow { Owner = entry.Owner };

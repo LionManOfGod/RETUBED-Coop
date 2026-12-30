@@ -161,6 +161,10 @@ namespace RetubedCoop
             finally { goNow = false; }
         }
 
+        internal Action<SosigGrinder, uint> RaidLever;
+        // How long the Hub's machine takes for the host, while it runs.
+        internal float PanelSeconds => !PullInterrupted && !network.CampaignSeed.HasValue && panelGrinder && panelGrinder.Grinding ? GroupGrind.Length(panelGrinder) : 0;
+
         internal bool PanelGrinding => PullInterrupted ||
             (!network.CampaignSeed.HasValue && panelGrinder && panelGrinder.Grinding);
 
@@ -248,7 +252,9 @@ namespace RetubedCoop
                 return false;
             }
             var exit = c.exits.Find(e => e.Grinder == __instance);
-            if (c.network.Playing && exit != null && exit.Available)
+            if (c.network.Playing && exit != null && exit.Available && c.network.Raid && c.RaidLever != null && exit.Level == null && !c.smoke)
+                c.RaidLever(__instance, exit.Id);
+            else if (c.network.Playing && exit != null && exit.Available)
                 c.network.PullExit(c.time, exit.Level == null, exit.Id);
             // Never let an unbound facility handle start a solo transition.
             return false;
@@ -317,6 +323,7 @@ namespace RetubedCoop
         public bool TrialStashDone, TrialExit, TrialHub;
 
         private float restartTravelAt;
+        internal SosigGrinder TrialHome => TrialTarget(true)?.Grinder;
         internal SosigGrinder TrialNext => TrialTarget(false)?.Grinder;
         internal void AdvanceRestartTrial()
         {
