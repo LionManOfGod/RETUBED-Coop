@@ -36,9 +36,8 @@ namespace RetubedCoop
         internal sealed class Temper
         {
             // Speed; strength and recoil; eyes and ears; reflexes; aim; pain and stagger; nerve.
+            // From aim 3 on everybody hits exactly in the end. Aim decides how far off the first shots are, and how soon that is over.
             internal int Alacrity, Brawn, Perception, Reflex, Aim, Grit, Nerve;
-            // Degrees that the hands add to the gun's own spread.
-            internal float Shaking;
             internal Vector2Int Burst;
             internal Vector2 Pause;
             // How much he moves about in a fight, and how many seconds he runs when he is hurt. Zero never runs.
@@ -59,10 +58,10 @@ namespace RetubedCoop
             internal string Blade;
             // One slow shot at a time, from far away.
             internal bool Scoped;
-            internal Temper(int alacrity, int brawn, int perception, int reflex, int aim, int grit, int nerve, float shaking, int least, int most, float shortest, float longest, float roam, float fear)
+            internal Temper(int alacrity, int brawn, int perception, int reflex, int aim, int grit, int nerve, int least, int most, float shortest, float longest, float roam, float fear)
             {
                 Alacrity = alacrity; Brawn = brawn; Perception = perception; Reflex = reflex; Aim = aim; Grit = grit; Nerve = nerve;
-                Shaking = shaking; Burst = new Vector2Int(least, most); Pause = new Vector2(shortest, longest); Roam = roam; Fear = fear;
+                Burst = new Vector2Int(least, most); Pause = new Vector2(shortest, longest); Roam = roam; Fear = fear;
             }
             internal void Give(SosigStatsProfile stats)
             {
@@ -79,16 +78,16 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // Thinks he is in charge, until something moves.
-                    new Temper(4, 3, 3, 3, 4, 2, 2, 1.75f, 8, 30, .3f, .8f, 3, 5)
+                    new Temper(4, 3, 3, 3, 1, 2, 2, 8, 30, .3f, .8f, 3, 5)
                         { Guns = new[] { "G17Gen3" }, Wears = new[] { "SosigHeadwear_HardHat", "SosigBackpack_HEDCSling" } },
                     // Cheerful. Hits little, but nothing gets him down for long.
-                    new Temper(5, 2, 2, 4, 3, 5, 4, 2.25f, 6, 20, .3f, .9f, 4, 2)
+                    new Temper(5, 2, 2, 4, 1, 5, 4, 6, 20, .3f, .9f, 4, 2)
                         { Guns = new[] { "Model37_Stakeout" }, Wears = new[] { "SosigHeadwear_BaseballCap_Yellow", "SosigBackpack_FoodBag" } },
                     // His feet hurt, so he is slow, and every scratch is a drama. Too lazy to let go of the trigger.
-                    new Temper(2, 4, 2, 3, 4, 1, 3, 1.75f, 15, 50, .6f, 1.4f, 1, 4)
+                    new Temper(2, 4, 2, 3, 1, 1, 3, 15, 50, .6f, 1.4f, 1, 4)
                         { Guns = new[] { "HPoint380" }, Wears = new[] { "SosigHeadwear_HardHat", "SosigBackpack_WorkPack" } },
                     // Hears everything, shoots at all of it and runs the furthest.
-                    new Temper(7, 1, 8, 8, 3, 1, 1, 2.5f, 20, 50, .2f, .5f, 4.5f, 8)
+                    new Temper(7, 1, 8, 8, 1, 1, 1, 20, 50, .2f, .5f, 4.5f, 8)
                         { Guns = new[] { "PPC" }, Wears = new[] { "SosigHeadwear_LightEyepro", "SosigBackpack_HSling" } },
                 } },
             new Style { Name = "Warden", Shirt = "wardens", Ammo = 3, Least = 3, Most = 3, Door = 2, Gap = 1.2f,
@@ -96,13 +95,13 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // The leader. Sharp all round, two or three rounds at a time.
-                    new Temper(5, 5, 7, 8, 9, 6, 9, 0.35f, 2, 3, .5f, 1, .6f, 0)
+                    new Temper(5, 5, 7, 8, 8, 6, 9, 2, 3, .5f, 1, .6f, 0)
                         { Vest = true, Guns = new[] { "M4A1" }, Wears = new[] { "SosigHeadwear_MediumHelmet", BotGear.Vest, "SosigBackpack_HEDCSling" } },
                     // Bored. In no hurry and slow to notice, but he does not flinch and does not miss much.
-                    new Temper(3, 5, 4, 6, 9, 8, 10, 0.3f, 1, 3, .8f, 1.6f, .3f, 0)
+                    new Temper(3, 5, 4, 6, 8, 8, 10, 1, 3, .8f, 1.6f, .3f, 0)
                         { Vest = true, Guns = new[] { "AKM", "AK74" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", BotGear.Vest, "SosigBackpack_HSling" } },
                     // By the book. Watches and listens, and always shoots three.
-                    new Temper(5, 4, 9, 8, 8, 5, 7, 0.5f, 3, 3, .6f, .9f, .8f, 0)
+                    new Temper(5, 4, 9, 8, 7, 5, 7, 3, 3, .6f, .9f, .8f, 0)
                         { Vest = true, Guns = new[] { "M4A1", "SterlingMk4" }, Wears = new[] { "SosigHeadwear_LightHelmet", BotGear.Vest, "SosigBackpack_Rack" } },
                 } },
             new Style { Name = "Breaker", Shirt = "breakers", Ammo = 4, Least = 3, Most = 3, Door = .4f, Gap = .35f,
@@ -110,13 +109,13 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // Charges in first and sprays.
-                    new Temper(8, 7, 3, 8, 5, 7, 10, 1.3f, 12, 30, .2f, .5f, 2.4f, 0)
+                    new Temper(8, 7, 3, 8, 4, 7, 10, 12, 30, .2f, .5f, 2.4f, 0)
                         { Guns = new[] { "P90_USG", "P90_Tactical" }, Wears = new[] { "SosigHeadwear_OldGasMask1", "SosigBackpack_Russo" }, Grenade = true, Blade = "SosigRapier" },
                     // Laughs when he is hit. Pain hardly slows him.
-                    new Temper(6, 6, 4, 7, 7, 10, 9, 0.9f, 6, 14, .3f, .7f, 1.6f, 0)
+                    new Temper(6, 6, 4, 7, 6, 10, 9, 6, 14, .3f, .7f, 1.6f, 0)
                         { Guns = new[] { "SterlingMk4", "SterlingMk5", "AKM" }, Wears = new[] { "SosigHeadwear_OldGasMask2", "SosigBackpack_Bandito" }, Bomber = true, Blade = "Kabartana" },
                     // Slow and heavy. Hard to move. A gun with a big magazine in each hand, and he holds both triggers down.
-                    new Temper(3, 10, 5, 5, 8, 9, 10, 1.6f, 18, 40, .4f, .9f, .4f, 0)
+                    new Temper(3, 10, 5, 5, 6, 9, 10, 18, 40, .4f, .9f, .4f, 0)
                         { Twin = true, Guns = new[] { "M4A1", "SCARL_CQC", "AKM" }, Wears = new[] { "SosigHeadwear_OperatorGasmask", "SosigBackpack_WorkPack" } },
                 } },
             new Style { Name = "Magpie", Shirt = "magpies", Ammo = 2, Least = 2, Most = 2, Door = .8f, Gap = .6f,
@@ -124,10 +123,10 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // Greedy. Good eyes for anything worth having, and bullets cost money.
-                    new Temper(5, 4, 7, 7, 7, 4, 5, 1, 3, 8, .5f, 1.1f, 2.5f, 3)
+                    new Temper(5, 4, 7, 7, 6, 4, 5, 3, 8, .5f, 1.1f, 2.5f, 3)
                         { Guns = new[] { "SterlingMk7", "Vz61Skorpion" }, Wears = new[] { "SosigHeadwear_BaseballCap_Green", "SosigBackpack_WorkPack" } },
                     // Nervous. Quick on his feet, mostly away from here.
-                    new Temper(8, 2, 6, 8, 5, 2, 1, 1.4f, 6, 14, .3f, .9f, 4, 7)
+                    new Temper(8, 2, 6, 8, 4, 2, 1, 6, 14, .3f, .9f, 4, 7)
                         { Guns = new[] { "Vz61Skorpion", "SterlingMk7" }, Wears = new[] { "SosigHeadwear_BaseballCap_Gray", "SosigBackpack_FoodBag" } },
                 } },
             new Style { Name = "Stalker", Names = new[] { "Stalker", "Berserker", "Sniper" }, Shirt = "", Ammo = 4, Least = 3, Most = 3, Door = .3f, Gap = .3f,
@@ -135,13 +134,13 @@ namespace RetubedCoop
                 Each = new[]
                 {
                     // Quiet, quick and patient. He hears and sees you first, but he cannot take much.
-                    new Temper(8, 5, 9, 9, 9, 3, 6, 0.35f, 3, 6, .3f, .6f, .6f, 0)
+                    new Temper(8, 5, 9, 9, 8, 3, 6, 3, 6, .3f, .6f, .6f, 0)
                         { Vest = true, Guns = new[] { "Vz68Skorpion", "P90_USG", "SterlingMk5" }, Wears = new[] { "SosigHeadwear_OldGasMask3", BotGear.Vest, "SosigBackpack_RifleBagShort" }, Blade = "Kabartana" },
                     // Loud, fast and hard to stop. The best helmet, face shield and vest there are. The vest takes the place of a shirt.
-                    new Temper(10, 10, 6, 9, 1, 10, 10, 0, 1, 1, 1, 1, 0, 0)
+                    new Temper(10, 10, 6, 9, 1, 10, 10, 1, 1, 1, 1, 0, 0)
                         { Fists = true, Vest = true, Guns = new[] { "BrassKnuckles_Beat" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigHeadwear_FaceShield", BotGear.Vest, BotGear.Trousers, "SosigBackpack_WorkPack" } },
                     // Patient. Sees everything far away, and is helpless when somebody stands next to him.
-                    new Temper(6, 3, 10, 7, 10, 3, 5, 0, 1, 1, 3, 5, 0, 0)
+                    new Temper(6, 3, 10, 7, 10, 3, 5, 1, 1, 3, 5, 0, 0)
                         { Scoped = true, Vest = true, Light = true, Guns = new[] { "M24A2" }, Wears = new[] { "SosigHeadwear_BaseballCap_Green", BotGear.Vest, BotGear.Trousers, "SosigBackpack_RifleBagLong" } },
                 } },
         };
@@ -163,7 +162,7 @@ namespace RetubedCoop
         }
 
         // Where a real player's eyes are, where they look, and whether this is a bad moment for them.
-        internal struct Prey { internal Vector3 Eye, Look; internal bool Weak, Hurt; internal ulong Id; }
+        internal struct Prey { internal Vector3 Eye, Look; internal bool Weak, Hurt; internal ulong Id; internal Unity.Entities.Entity Body; }
         internal static Func<IEnumerable<Prey>> Preys;
 
         // Alone. Follows somebody out of sight, strikes at a good moment and runs when he is looked at.
@@ -171,7 +170,7 @@ namespace RetubedCoop
         internal Hunt Hunting { get; private set; }
         internal static float KnifeOdds = .5f;
         private bool knife;
-        private float seenFor, goodFor, huntAt, moveAt, whisperAt;
+        private float goodFor, huntAt, moveAt, whisperAt, caughtAt;
         internal int Strikes, Flights;
         private ulong chosen;
 
@@ -182,10 +181,27 @@ namespace RetubedCoop
             return true;
         }
 
+        private static bool Watches(Prey who, Vector3 head) => Vector3.Angle(who.Look, head - who.Eye) < 14 && (who.Eye - head).sqrMagnitude < 70 * 70 && Sees(who.Eye, head);
+
+        // The Stalker runs the moment somebody looks at him. He does not wait for his next thought.
+        private bool Caught(float now)
+        {
+            if (Squad != Kind.Stalker || Hunting == Hunt.Flee || now < caughtAt || Preys == null) return false;
+            caughtAt = now + .04f;
+            var boss = Members.FirstOrDefault(m => m.Number == Boss);
+            if (boss == null || !boss.Alive || !boss.Body.isActiveAndEnabled || now <= boss.SlashAt + Slashing) return false;
+            var head = boss.Body.body.HeadLink ? boss.Body.body.HeadLink.transform.position : boss.Body.transform.position + Vector3.up * 1.6f;
+            foreach (var one in Preys())
+                if (!(Hunting == Hunt.Strike && (one.Eye - head).sqrMagnitude < 25) && Watches(one, head)) return true;
+            return false;
+        }
+
         private void Stalk(Bot bot, float now)
         {
             var mind = bot.Mind;
             mind.Hold = true;
+            // He sneaks or he runs. He never walks.
+            mind.Walk = false;
             var head = bot.Body.body.HeadLink.transform.position;
             var preys = Preys?.Invoke().ToList();
             if (preys == null || preys.Count == 0) { mind.Spray = mind.Cover = null; return; }
@@ -195,11 +211,10 @@ namespace RetubedCoop
             var way = head - prey.Eye;
             float away = way.magnitude;
             bool open = away < 70 && Sees(prey.Eye, head);
-            bool seen = open && preys.Any(p => Vector3.Angle(p.Look, head - p.Eye) < 14 && (p.Eye == prey.Eye || Sees(p.Eye, head)));
-            seenFor = seen ? seenFor + .2f : Mathf.Max(0, seenFor - .1f);
+            bool seen = preys.Any(p => Watches(p, head));
             void To(Hunt next) { Hunting = next; huntAt = now; moveAt = 0; mind.Spray = mind.Cover = null; Debug.Log($"[Bots] The Stalker: {next} at {away:F0} m, seen={seen}."); }
 
-            if (Hunting != Hunt.Flee && seenFor >= .5f && now > bot.SlashAt + Slashing && !(Hunting == Hunt.Strike && away < 5))
+            if (Hunting != Hunt.Flee && seen && now > bot.SlashAt + Slashing && !(Hunting == Hunt.Strike && away < 5))
             {
                 Flights++;
                 BotVoice.Say(bot, "seen");
@@ -208,24 +223,27 @@ namespace RetubedCoop
             switch (Hunting)
             {
                 case Hunt.Flee:
-                    mind.Walk = mind.Crouch = false;
+                    mind.Crouch = false;
                     mind.Look = null;
                     // He keeps running and shoots back whenever the way is free.
                     mind.CoverSpread = .6f;
                     mind.CoverFacing = true;
-                    mind.Cover = open && bot.Held ? prey.Eye + Vector3.down * .35f : (Vector3?)null;
+                    // Not only at the one he hunts: at whoever he can see.
+                    mind.Cover = null;
+                    if (bot.Held)
+                        foreach (var one in preys.OrderBy(p => p.Id == prey.Id ? 0 : (p.Eye - head).sqrMagnitude))
+                            if ((one.Eye - head).sqrMagnitude < 70 * 70 && Sees(one.Eye, head)) { mind.Cover = one.Eye + Vector3.down * .35f; break; }
                     if (now >= moveAt || (bot.Body.transform.position - mind.Goal).sqrMagnitude < 2)
                     {
                         moveAt = now + 3;
                         mind.Goal = Hide(bot, preys, prey.Eye, 14, 40, true) ?? mind.Goal;
                     }
                     // No way out. Then he fights.
-                    if (seen && away < 4 && now > huntAt + 1.5f) { seenFor = 0; Strikes++; bot.ShotsAtStrike = mind.Sprayed; To(Hunt.Strike); }
-                    else if (now > huntAt + 9 && !open) { seenFor = 0; To(Hunt.Follow); }
+                    if (seen && away < 4 && now > huntAt + 1.5f) { Strikes++; bot.ShotsAtStrike = mind.Sprayed; To(Hunt.Strike); }
+                    else if (now > huntAt + 9 && !open) To(Hunt.Follow);
                     break;
                 case Hunt.Follow:
-                    mind.Crouch = away < 25 && !open;
-                    mind.Walk = away < 30;
+                    mind.Crouch = away < 30;
                     mind.Look = prey.Eye;
                     if (now >= moveAt || (bot.Body.transform.position - mind.Goal).sqrMagnitude < 2)
                     {
@@ -243,12 +261,11 @@ namespace RetubedCoop
                     if (goodFor >= 2 && now > huntAt + 8 && bot.Held) { goodFor = 0; Strikes++; bot.ShotsAtStrike = mind.Sprayed; knife = bot.Blade != null && random.NextDouble() < KnifeOdds; To(Hunt.Strike); BotVoice.Say(bot, "strike"); }
                     break;
                 case Hunt.Strike:
-                    mind.Walk = away < 9;
-                    mind.Crouch = false;
                     mind.Look = prey.Eye;
                     // Every other time he comes all the way with his blade. So he does when somebody is close anyway.
                     bool cuts = bot.Blade != null && (knife || away < 5);
-                    if (cuts) mind.Walk = away < 9 && away > 3.5f;
+                    // The last steps with the blade he runs.
+                    mind.Crouch = cuts ? away is > 3.5f and < 9 : away < 14;
                     if (away > 14 || !open || cuts)
                     {
                         mind.Spray = null;
@@ -256,7 +273,8 @@ namespace RetubedCoop
                     }
                     else
                     {
-                        mind.Goal = bot.Body.transform.position;
+                        // He comes closer while he shoots.
+                        mind.Goal = away > 7 && NavMesh.SamplePosition(prey.Eye + Vector3.down * 1.5f, out var closer, 2.5f, NavMesh.AllAreas) ? closer.position : bot.Body.transform.position;
                         mind.Spray = prey.Eye + Vector3.down * .35f;
                     }
                     // A few shots, then he is gone.

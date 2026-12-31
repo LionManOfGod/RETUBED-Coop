@@ -790,10 +790,20 @@ namespace RetubedCoop
             strength.SetValue(one.body, Mathf.Min(usual, LeanMost / (28 * (1 - mix) + Charging * mix)));
         }
 
+        // As fast as a player can get with the arm swinger or Sprint Bob. So fast the Stalker runs.
+        private const float PlayerFast = 6.75f, Sneaks = 5;
         // Every picture. The game sets the speed anew each time, right before this (Hush).
         internal static void Hurry(Bot bot, SosigLocomotor legs)
         {
             var rage = bot?.Fury;
+            if (bot != null && rage == null && bot.KindNumber == (int)Kind.Stalker && bot.Number == Boss && legs.nav)
+            {
+                float able = Singleton<AIManager>.I.StatEffects.movementSpeed.Get(bot.Body);
+                bot.Able = Mathf.Max(bot.Able, able);
+                legs.nav.speed = (bot.Mind.Crouch ? Sneaks : PlayerFast) * Mathf.Clamp01(able / Mathf.Max(.01f, bot.Able));
+                legs.nav.acceleration = Mathf.Max(legs.nav.acceleration, 20);
+                return;
+            }
             if (rage == null || rage.Rush <= 0 || !legs.nav) return;
             // A leg that is gone slows him too.
             float fit = Singleton<AIManager>.I.StatEffects.movementSpeed.Get(bot.Body);
@@ -1171,7 +1181,7 @@ namespace RetubedCoop
         {
             foreach (var bot in Members.Where(m => m != fallen && m.Alive))
                 if (bot.Fury != null) { bot.Fury.Angry = true; if (bot.Fury.State == Rage.Wait) bot.Fury.Until = 0; Wish(bot, Time.timeSinceLevelLoad, "A friend is dead"); }
-                else if (bot.Number == Boss && Hunting != Hunt.Flee) { Hunting = Hunt.Flee; huntAt = Time.timeSinceLevelLoad; moveAt = seenFor = 0; bot.Mind.Spray = bot.Mind.Cover = null; }
+                else if (bot.Number == Boss && Hunting != Hunt.Flee) { Hunting = Hunt.Flee; huntAt = Time.timeSinceLevelLoad; moveAt = 0; bot.Mind.Spray = bot.Mind.Cover = null; }
         }
     }
 }

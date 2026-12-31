@@ -101,6 +101,7 @@ namespace RetubedCoop
         internal static ItemDef OtherFist => otherFist ? otherFist : otherFist = Thing("BrassKnuckles_Meat");
         private static List<Arm> plain;
         // Plain guns with the cheapest ordinary round there is for them, one shot at a time.
+        // The Timmies pull and pump as fast as a quick hand can, always. The rifle is the Sniper's.
         internal static List<Arm> Plain => plain ??= FindPlain();
         private static List<Arm> FindPlain()
         {
@@ -108,10 +109,10 @@ namespace RetubedCoop
             var all = ItemDb.GetAllItems();
             foreach (var (name, load, box, pulls) in new[]
             {
-                ("G17Gen3", "Round_9x19mm_FMJ_115gr", "GPistol_9mm_17rd_Magazine", new Vector2(.4f, 1.1f)),
-                ("Model37_Stakeout", "Round_12GA_1_75_No4Buck", null, new Vector2(1.1f, 2)),
-                ("HPoint380", "Round_380ACP_FMJ_95gr", "HPoint380_Magazine_8rd", new Vector2(.5f, 1.3f)),
-                ("PPC", "Round_32ACP_FMJ_71gr", "PPC_Magazine", new Vector2(.4f, 1)),
+                ("G17Gen3", "Round_9x19mm_FMJ_115gr", "GPistol_9mm_17rd_Magazine", new Vector2(.15f, .15f)),
+                ("Model37_Stakeout", "Round_12GA_1_75_No4Buck", null, new Vector2(.5f, .5f)),
+                ("HPoint380", "Round_380ACP_FMJ_95gr", "HPoint380_Magazine_8rd", new Vector2(.18f, .18f)),
+                ("PPC", "Round_32ACP_FMJ_71gr", "PPC_Magazine", new Vector2(.15f, .15f)),
                 ("M24A2", "Round_762x51mm_FMJ_M118LR", "Magazine_M24A2", new Vector2(2, 3)),
             })
             {

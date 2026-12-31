@@ -43,7 +43,7 @@ namespace RetubedCoop
             internal BotGear.Figure Figure => Main.Figure;
             internal GameObject Dropped => Main.Dropped;
             internal BotGear.Arm Arm;
-            internal float NextWander;
+            internal float NextWander, StepAt, Able;
             // His own way for a while, without the others.
             internal Vector3? Errand;
             internal float ErrandUntil, WantsUntil;
@@ -338,7 +338,8 @@ namespace RetubedCoop
             bool one = arm.Pulls.y > 0;
             gun.fireMode = one ? SosigGun.FireMode.SemiAuto : SosigGun.FireMode.Auto;
             if (one) { gun.semiAutoFireTimeRange = arm.Pulls; gun.semiAutoMinFireTime = arm.Pulls.x; }
-            gun.fullAutoFireTime = arm.Interval;
+            // While he runs he fires by this one too. Nobody pumps a shotgun faster than that.
+            gun.fullAutoFireTime = one ? arm.Pulls.x : arm.Interval;
             // A Timmy holds the trigger down and often empties the magazine.
             gun.fullAutoBurstLengthRange = new Vector2Int(Mathf.Min(bot.Temper.Burst.x, arm.Capacity), Mathf.Min(bot.Temper.Burst.y, arm.Capacity));
             if (!arm.Shot.IsNull) gun.ShotSound = arm.Shot;
@@ -347,8 +348,8 @@ namespace RetubedCoop
             gun.ProjectileDef = ExternalReference<Footlong.Ballistics.Content.ProjectileDefinition>.Create(arm.Round.ProjectileDef.RefId.RefId);
             gun.ProjectileCount = System.Math.Max(1, arm.Round.NumProjectiles);
             gun.MuzzleVelocity = arm.Speed;
-            // The gun is as true as the real one. The rest is his shaking hands.
-            gun.ProjectileSpreadDegrees = arm.Moa / 60 + bot.Temper.Shaking;
+            // The gun is as true as the real one. How well he aims is up to his stats.
+            gun.ProjectileSpreadDegrees = arm.Moa / 60;
             capacity(gun) = System.Math.Max(1, rounds);
             gun.Reload();
             capacity(gun) = arm.Capacity;
@@ -523,7 +524,7 @@ namespace RetubedCoop
             float now = Time.timeSinceLevelLoad;
             Everybody(now);
             Blades(now);
-            if (now < next) return;
+            if (now < next && !Caught(now)) return;
             next = now + .2f;
             foreach (var bot in Members) if (!bot.Gone) { if (bot.Body) Hands(bot, now); else { bot.Figure?.Dispose(); bot.Second?.Figure?.Dispose(); bot.Blade?.Dispose(); bot.Blade = null; bot.Gone = true; } }
             var up = Members.Where(m => m.Alive && m.Body.isActiveAndEnabled).ToList();
@@ -539,6 +540,7 @@ namespace RetubedCoop
             {
                 foreach (var bot in up)
                     if (bot.Fury != null) Rampage(bot, up, now); else if (bot.Scope != null) Snipe(bot, now); else Stalk(bot, now);
+                foreach (var bot in up) Sidestep(bot, now);
                 foreach (var bot in up) if (bot.Alive) Unfreeze(bot, now);
                 return;
             }

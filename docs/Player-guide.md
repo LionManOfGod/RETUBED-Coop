@@ -136,11 +136,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.53.0 uses network protocol 108.
+Version 0.53.1 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.53.0. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.53.1. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -349,15 +349,16 @@ still inside takes over: after a loading screen everybody inside goes on at the 
   Each one has his own stats, guns, gear and words. Learn who is who: Timmy 4 hears everything and panics, Warden 2 is slow to notice but
   aims well, and Breaker 3 is hard to stop.
   Breaker 1 drops a live grenade when he dies, Breaker 2 throws grenades and Breaker 3 has a big gun in each hand.
+  Point a gun at one and he may jump aside. The Berserker does it now and then and never in a charge, and the Sniper stands still while his laser is on you.
   Every enemy runs from a live grenade. All of them last like the Warehouse boss: 150 health, half damage from hits, and slow bleeding. A guard has 100.
   The Berserker has 300 health, and his armor on top.
-  - *Timmies*: three or four in yellow shirts. Full-auto, poor aim, easily scared. They get lost, and run to a friend when hurt, shooting wildly behind them.
+  - *Timmies*: three or four in yellow shirts. They pull the trigger as fast as they can, with poor aim, and are easily scared. They get lost, and run to a friend when hurt, shooting wildly behind them.
   - *Wardens*: three. Slow, quiet, short aimed bursts. They guard a place, and hunt whoever they spot.
   - *Breakers*: three. Straight through the door together. They run toward gunfire up to 85 m away. They shoot even when a guard is in the way, and hunt civilians.
   - *Magpies*: two. Nervous, and hard to pin down. They steal valuables and leave with them. Kill them and they drop it all.
   - *Berserker*, with the Stalker: brass knuckles, helmet, face shield and a light vest. Comes after you on foot and punches, 25 damage a blow, and throws you back. When nothing is between you in a straight line he plants his feet for a moment and charges at 10 m/s, for 40 damage. He can hardly turn, so step aside. The next charge is at least 6 seconds away. When one of his friends dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, if there is a straight way through the air. He can hardly change his course, and whoever steps aside lets him fly into the wall. Where the air between you is open, he climbs and dives at you from above. That does 80 damage. Leg shots break the charge. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
   - *Sniper*, with the Stalker: an M24 from far away. A red laser warns about a second before each shot.
-  - *Stalker*: Follows whoever is alone or badly hurt, out of sight, strikes from behind, and runs when you look at it, shooting back as it goes.
+  - *Stalker*: Follows whoever is alone or badly hurt, out of sight, sneaking at 5 m/s, strikes from behind, and runs the moment you look at it, as fast as a player can (6.75 m/s), shooting back as it goes.
     Its steps and the doors it opens make no sound.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.

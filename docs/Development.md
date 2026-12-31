@@ -126,7 +126,7 @@ None needs a restart. Facility Shuffle applies to the next level, and its map or
 | Extra | What it does |
 | --- | --- |
 | [Facility Shuffle](https://github.com/LionManOfGod/RETUBED-FacilityShuffle) 1.17.1 | Shuffles the facility's maps and sets level sizes, enemies and loot |
-| [Sprint Bob](https://github.com/LionManOfGod/RETUBED-SprintBob) 1.10.2 | Bob your head to run up to 7 m/s. The stick does not sprint while it is on |
+| [Sprint Bob](https://github.com/LionManOfGod/RETUBED-SprintBob) 1.10.3 | Bob your head to run up to 6.75 m/s. The stick does not sprint while it is on |
 | [Hit Feedback & Regen](https://github.com/LionManOfGod/RETUBED-HitFeedback) 1.3.1 | Hits sound as hard as they are, health comes back slowly |
 | [Quiet Facility](https://github.com/LionManOfGod/RETUBED-QuietFacility) 1.3.0 | Music only plays when enemies are after you |
 | [Conventional Dispenser Ammo](https://github.com/LionManOfGod/RETUBED-ConventionalDispenserAmmo) 1.2.0 | Ammo dispensers give conventional rounds: off, standard (.22s only) or everything |

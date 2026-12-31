@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.53.1, protocol 108.1 (2026-12-30)
+
+- The Bosses mod alone, headset at 1.83 m, a real pistol in the hand: with the gun on them for 35 seconds the Stalker stepped aside 11 times, the Berserker 5 and the Sniper 11. With the gun pointing away nobody did. No step came in a charge or while the Sniper aimed.
+- The same run: the Stalker ran 0.02 seconds after a look, at 6.8 m/s, and fired 61 times while he fled. Behind a player who looked away he sneaked at 5.2 m/s and fired 22 times on the way.
+- Three Timmies fired every 0.15 (Glock), 0.50 (shotgun) and 0.18 seconds (.380), up to 14 m away. The fourth, with the .32, was not in that level.
+- `-Raid bots -Squad Stalker`, two desktop games, headset at 1.83 m: the Berserker beat both players, the Sniper shot three times with his laser from 19 m, the Stalker came up from behind, fired from 13 m, fled and fired three more times. The guest saw all three and heard none of his steps and doors. Three earlier runs stopped before that: twice other enemies ended the test player, once the Sniper left before his third shot. The trial now clears guards and robots away.
+- Sprint Bob 1.10.3 is inside: 6.75 m/s at most. Its offline checks passed.
+- Not tried: real headsets, and whether a guest's gun makes them step aside. How well they aim now was only worked out from the game's own numbers.
+
 ## 0.53.0, protocol 108.1 (2026-12-30)
 
 - `-Raid homeschute`, two desktop games, headset at 1.83 m: a guest opened its recycler and the host's game opened it too. A knife that the host had, and a magazine nobody else had seen, both stayed in the basket and were counted. Pressing Recycle twice paid once and left nothing in either game. At the host's machine the guest recycled the host's knife and the host was paid. After the host chose No one, the basket stayed shut and the button refused.

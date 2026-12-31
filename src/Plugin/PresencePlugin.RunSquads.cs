@@ -83,7 +83,7 @@ namespace RetubedCoop
         private static IEnumerable<RaidBots.Prey> PreyAlone()
         {
             var one = Singleton<Player>.I;
-            if (one && one.Head) yield return new RaidBots.Prey { Eye = one.Head.position, Look = one.Head.forward,
+            if (one && one.Head) yield return new RaidBots.Prey { Eye = one.Head.position, Look = one.Head.forward, Body = one.AIEntity,
                 Weak = !one.LeftInteractionHand.IsHoldingSomething && !one.RightInteractionHand.IsHoldingSomething };
         }
 

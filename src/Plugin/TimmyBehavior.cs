@@ -27,6 +27,11 @@ namespace RetubedCoop
         // Walks on although he thinks that he sees somebody (RaidBots.Standoff).
         internal bool Pass;
         internal int Scares, Sprayed;
+        // A quick step to the side while he goes on with what he does.
+        private const float StepLasts = .5f, StepFast = 4.4f;
+        private Vector3 aside;
+        private float asideUntil;
+        private bool stands;
         private Vector3 from, hideout;
         private float scaredUntil, braveUntil, nextShot;
         // The way to a friend, away from this danger.
@@ -155,8 +160,26 @@ namespace RetubedCoop
             Covered++;
         }
 
+        internal void StepAside(Vector3 way)
+        {
+            aside = way;
+            asideUntil = Time.timeSinceLevelLoad + StepLasts;
+            // Who stands still stays where he lands.
+            stands = Vector3.ProjectOnPlane(Goal - brain.transform.position, Vector3.up).sqrMagnitude < 1;
+        }
+
+        private void Aside()
+        {
+            float left = asideUntil - Time.timeSinceLevelLoad;
+            var nav = brain.Locomotor.nav;
+            if (left <= 0 || !nav || !nav.enabled || !nav.isOnNavMesh || nav.isOnOffMeshLink || !brain.Body.FullyInControl) return;
+            nav.Move(aside * (StepFast * left / StepLasts * Time.deltaTime));
+            if (stands) Goal = nav.nextPosition;
+        }
+
         public override void Update()
         {
+            Aside();
             if (TwinGuns.Busy(brain.Hands) || Loading(HoldingGun(brain.Hands.dominantHandSide, out var own) ? own : null)) return;
             if (Cover != null && (Scared || Spray == null)) { FireAway(); return; }
             if (Scared || !(Spray is { } target)) return;

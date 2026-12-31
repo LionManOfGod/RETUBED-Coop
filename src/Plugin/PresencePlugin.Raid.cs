@@ -158,12 +158,12 @@ namespace RetubedCoop
         private IEnumerable<RaidBots.Prey> RaidPreys()
         {
             if (!hostExtracted && player && player.Head && local.Phase == Life.Standing)
-                yield return new RaidBots.Prey { Eye = player.Head.position, Look = player.Head.forward, Id = session.LocalId, Hurt = local.Health < local.Maximum * .4f, Weak = local.Health < local.Maximum * .6f || !player.LeftInteractionHand.IsHoldingSomething && !player.RightInteractionHand.IsHoldingSomething };
+                yield return new RaidBots.Prey { Eye = player.Head.position, Look = player.Head.forward, Body = player.AIEntity, Id = session.LocalId, Hurt = local.Health < local.Maximum * .4f, Weak = local.Health < local.Maximum * .6f || !player.LeftInteractionHand.IsHoldingSomething && !player.RightInteractionHand.IsHoldingSomething };
             foreach (var pair in targets)
                 if (!session.Released(pair.Key) && pair.Value.Member.Phase == Life.Standing && session.Tracks.TryGetValue(pair.Key, out var track))
                 {
                     var head = track.Latest.Head;
-                    yield return new RaidBots.Prey { Eye = pair.Value.HeadPosition, Look = new Quaternion(head.Qx, head.Qy, head.Qz, head.Qw) * Vector3.forward, Id = pair.Key, Hurt = pair.Value.Member.Health < pair.Value.Member.Maximum * .4f, Weak = pair.Value.Member.Health < pair.Value.Member.Maximum * .6f };
+                    yield return new RaidBots.Prey { Eye = pair.Value.HeadPosition, Look = new Quaternion(head.Qx, head.Qy, head.Qz, head.Qw) * Vector3.forward, Body = pair.Value.Id, Id = pair.Key, Hurt = pair.Value.Member.Health < pair.Value.Member.Maximum * .4f, Weak = pair.Value.Member.Health < pair.Value.Member.Maximum * .6f };
                 }
         }
 

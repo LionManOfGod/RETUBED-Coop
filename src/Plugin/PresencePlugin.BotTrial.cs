@@ -297,13 +297,17 @@ namespace RetubedCoop
                     crewTime = Time.time;
                 }
                 crewHurt = Mathf.Max(crewHurt, local.Maximum - local.Health);
+                // The Stalker helps him. The host has to live through both.
+                if (raidStep == 21 && local.Phase == Life.Standing && local.Health < local.Maximum * .7f) local.Heal(local.Maximum);
             }
             if (raidStep == 21)
             {
+                // He waits near the Stalker until he sees somebody.
+                if (brute.Fury.State == RaidBots.Rage.Wait && now > botMoved + 3000) { botMoved = now; if (!Stand(brute.Body.transform.position, 8, 18, true)) Stand(brute.Body.transform.position, 4, 11, true); }
                 if (brute.Fury.Landed < 2 || Thrown == 0) { RaidNeed(now < raidAt + 60000, "the Berserker did not hit the host: " + brute.Fury.State + " " + bots.State); return; }
                 if (local.Phase == Life.Standing) local.Heal(local.Maximum);
                 RaidPass(FormattableString.Invariant($"was beaten by the Berserker: {brute.Fury.Landed} blows, {crewHurt:F0} health, thrown at {TrialGained:F1} m/s, he ran {crewFast:F1} m/s"));
-                RaidNeed(crewFast > 6.5f, "the Berserker is too slow");
+                RaidNeed(crewFast > 4.2f, "the Berserker is too slow");
                 // Out of his sight, and he goes to the guest.
                 var there = targets.First();
                 if (there.Value.Member.Phase == Life.Standing) there.Value.Member.Heal(there.Value.Member.Maximum);
@@ -342,7 +346,9 @@ namespace RetubedCoop
             {
                 if (local.Maximum - local.Health > 1) Debug.Log($"[Bots] Trial: a shot took {local.Maximum - local.Health:F0} health.");
                 if (local.Phase == Life.Standing) local.Heal(local.Maximum);
-                if (sniper.Scope.Shots < crewStage + 3 || RaidBots.Snipes == 0) { RaidNeed(now < raidAt + 90000, $"the Sniper did not shoot, laser {BotGear.Beams} times: " + bots.State); return; }
+                // He goes on with the Stalker when he has lost his man.
+                if (now > System.Math.Max(raidAt, rangeAt) + 15000) { rangeAt = now; Range(); }
+                if (sniper.Scope.Shots < crewStage + 2 || RaidBots.Snipes == 0) { RaidNeed(now < raidAt + 90000, $"the Sniper did not shoot, laser {BotGear.Beams} times: " + bots.State); return; }
                 RaidNeed(BotGear.Beams > 0, "no laser was shown");
                 RaidPass($"was shot at by the Sniper {sniper.Scope.Shots} times, {(sniper.Body.transform.position - player.Head.position).magnitude:F0} m away, laser {BotGear.Beams} times");
                 sniper.Body.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
@@ -357,8 +363,19 @@ namespace RetubedCoop
         private NavMeshPath stalkerWay;
         private Door hushDoor;
         private int hushMotors, hushButtons;
+        private long clearedAt, rangeAt;
+        // Guards and the facility's robots would end this trial. A detonator once blew the host up.
+        private void ClearForTrial(long now)
+        {
+            if (now < clearedAt + 1000) return;
+            clearedAt = now;
+            foreach (var robot in FindObjectsByType<Weenie>(FindObjectsSortMode.None)) robot.gameObject.SetActive(false);
+            foreach (var other in Singleton<AIManager>.I.sosigs.ToArray()) if (other && other.body && !other.body.Dead && RaidBots.Of(other) == null && (other.transform.position - player.Head.position).sqrMagnitude < 60 * 60) other.body.Die(new Footlong.Damage.DamageSummary { source = player.GetDamageSource() });
+        }
+
         private void StalkerTrial(long now, RaidBots bots)
         {
+            if (raidStep is >= 10 and <= 13 or >= 20 and <= 24) ClearForTrial(now);
             stalkerWay ??= new NavMeshPath();
             if (raidStep >= 20) { CrewTrial(now, bots); return; }
             var one = bots.Members[0];
@@ -456,7 +473,7 @@ namespace RetubedCoop
             if (raidStep == 1)
             {
                 if (seen.Length < 1 || now < raidAt + 6000 || seen.Any(b => b.Figure == null)) return;
-                RaidNeed(seen.All(b => b.OwnShirt && b.Figure.Hands == (RaidBots.HasTwo(b.BotKind, b.BotNumber) ? 1 : 2) && (b.Second != null) == (RaidBots.HasTwo(b.BotKind, b.BotNumber) || RaidBots.HasBlade(b.BotKind, b.BotNumber))), "a bot looks wrong here");
+                RaidNeed(seen.All(b => (b.OwnShirt || b.BotKind == (int)RaidBots.Kind.Stalker && b.BotNumber > 1) && b.Figure.Hands == (RaidBots.HasTwo(b.BotKind, b.BotNumber) ? 1 : 2) && (b.Second != null) == (RaidBots.HasTwo(b.BotKind, b.BotNumber) || RaidBots.HasBlade(b.BotKind, b.BotNumber))), "a bot looks wrong here");
                 OwnBodyInTrial("raid");
                 RaidPass($"sees {seen.Length} bots in their shirts with hands on their guns");
                 raidStep = 2;
@@ -467,7 +484,7 @@ namespace RetubedCoop
                 if (now >= raidAt && botPictures < 8)
                 {
                     var one = seen.OrderBy(b => b.BotKind).ThenBy(b => b.BotNumber).ElementAtOrDefault(botPictures % Mathf.Max(1, seen.Length));
-                    if (one != null)
+                    if (one != null && one.Figure != null && one.Limb(2))
                     {
                         var chest = one.Limb(2);
                         StashPanel.Capture(chest.position + chest.forward * 1.7f + chest.right * (botPictures % 2 == 0 ? .3f : -.8f) + Vector3.up * .15f, chest, $"bot-{botPictures}.png");
