@@ -252,7 +252,7 @@ namespace RetubedCoop
                 if (part && part.rigidbody && !part.rigidbody.isKinematic) { part.rigidbody.velocity = Vector3.up * 1.5f; part.rigidbody.angularVelocity = Vector3.zero; }
             Slams++;
             BotVoice.Hush(bot, at + Vector3.up * .5f);
-            BotVoice.Struck(bot, at + Vector3.up * .5f);
+            BotVoice.Slams(bot, at);
             foreach (var prey in Preys?.Invoke().ToList() ?? new System.Collections.Generic.List<Prey>())
             {
                 var way = prey.Eye - at;

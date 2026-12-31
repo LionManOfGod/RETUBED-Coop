@@ -188,13 +188,20 @@ namespace RetubedCoop
         }
 
         // Not recordings: the bot stops in the middle of his scream, and maybe hits somebody.
-        private const string Quiet = "!quiet", Impact = "!impact", Thwack = "!thwack";
+        private const string Quiet = "!quiet", Impact = "!impact", Thwack = "!thwack", Boom = "!slam";
 
         // Host: his fist or his body met somebody. Everybody hears it.
         internal static void Struck(RaidBots.Bot bot, Vector3 at)
         {
             HeavySteps.Thwack(at);
             if (bot.Body) Spoken?.Invoke(bot.Body, Thwack);
+        }
+
+        // His body slam. Versions before 0.54.3 do not know the word and only play the blow.
+        internal static void Slams(RaidBots.Bot bot, Vector3 floor)
+        {
+            SlamBoom.Play(floor);
+            if (bot.Body) Spoken?.Invoke(bot.Body, Boom);
         }
 
         // Host: his scream is over at once, for everybody.
@@ -240,6 +247,11 @@ namespace RetubedCoop
         internal static void Hear(Transform head, string name)
         {
             if (name == Thwack) { if (head) HeavySteps.Thwack(head.position); return; }
+            if (name == Boom)
+            {
+                if (head) SlamBoom.Play(Physics.Raycast(head.position + Vector3.up * .3f, Vector3.down, out var floor, 3, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? floor.point : head.position);
+                return;
+            }
             if (name == Quiet || name == Impact)
             {
                 Cut(head);

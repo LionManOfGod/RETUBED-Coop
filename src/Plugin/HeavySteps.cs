@@ -30,6 +30,7 @@ namespace RetubedCoop
             else if (step.IsNull) foreach (var other in Resources.FindObjectsOfTypeAll<SosigBody>()) if (other && !soundOf(other).IsNull) { step = soundOf(other); break; }
             Debug.Log($"[Bots] The Berserker's heavy steps: own={!sound.IsNull} found={!step.IsNull}.");
             sound = default;
+            SlamBoom.Load();
             body.gameObject.AddComponent<Tread>();
         }
 
@@ -75,6 +76,17 @@ namespace RetubedCoop
             Hit(heavy, .55f, 3);
             Hit(fist, .6f, 3);
             Hit(fist, .9f, 1.5f);
+        }
+
+        // His whole weight on the floor: the same blows further down, over an explosion at half speed.
+        internal static void Slam(Vector3 at, EventReference boom)
+        {
+            thwackAt = -1;
+            Thwack(at);
+            var all = Singleton<global::Audio>.I;
+            if (!all) return;
+            foreach (var (sound, pitch, volume) in new[] { (heavy, .35f, 4f), (fist, .4f, 3f), (boom, .5f, 1.5f) })
+                if (!sound.IsNull) all.PlaySound(sound, new Low(pitch, volume, 10) { WorldPos = at });
         }
         private static readonly AccessTools.FieldRef<SosigBody, EventReference> punchOf = AccessTools.FieldRefAccess<SosigBody, EventReference>("bluntHitSoundPunch"), heavyOf = AccessTools.FieldRefAccess<SosigBody, EventReference>("bluntHitSoundLarge");
 

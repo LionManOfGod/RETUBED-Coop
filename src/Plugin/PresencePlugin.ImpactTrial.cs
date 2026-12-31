@@ -241,7 +241,7 @@ namespace RetubedCoop
             var began = target.HeadPosition;
             RaidBots.Beat(other, brute.Body, began + Vector3.down * .4f - way * .15f, way * 16 + Vector3.up * 4.4f, 2000);
             yield return Until(() => target.Member.Phase == Life.Down && fallen.ContainsKey(other), "the guest does not fall", 5);
-            yield return Rest(5);
+            yield return Settles(other);
             var lies = At(fallen[other].Links[2]);
             float flew = Vector3.ProjectOnPlane(lies - began, Vector3.up).magnitude;
             Tell("guestlies", Text(lies));
@@ -261,7 +261,7 @@ namespace RetubedCoop
             began = player.Head.position;
             RaidBots.Beat(session.LocalId, brute.Body, began + Vector3.down * .4f - way * .15f, way * 16 + Vector3.up * 4.4f, 2000);
             yield return Until(() => local.Phase == Life.Down && fallen.ContainsKey(session.LocalId), "the host does not fall", 5);
-            yield return Rest(5);
+            yield return Settles(session.LocalId);
             lies = At(fallen[session.LocalId].Links[2]);
             flew = Vector3.ProjectOnPlane(lies - began, Vector3.up).magnitude;
             Tell("hostlies", Text(lies));
@@ -306,6 +306,20 @@ namespace RetubedCoop
             Tell("slammed");
             yield return Await("guest", "end", 60);
             impactQuiet = false;
+        }
+
+        // A body can fly and slide for a while, and one that falls into a pit is put back at the edge.
+        private IEnumerator Settles(ulong who)
+        {
+            yield return Rest(2);
+            var was = Vector3.one * 9999;
+            for (int i = 0, calm = 0; i < 40 && calm < 4; i++)
+            {
+                var now = fallen.TryGetValue(who, out var body) ? At(body.Links[2]) : was;
+                calm = (now - was).magnitude < .05f ? calm + 1 : 0;
+                was = now;
+                yield return Rest(.5f);
+            }
         }
 
         // The widest gap between two parts of him, or between him and what he wears.
@@ -381,7 +395,7 @@ namespace RetubedCoop
             yield return Await("host", "slam", 60);
             Stand(from + way * 3, way);
             yield return Rest(1);
-            int thrownBefore = Thrown;
+            int thrownBefore = Thrown, booms = SlamBoom.Booms;
             float high = 0, gap = 0;
             Tell("waits");
             yield return Await("host", "brute", 40);
@@ -398,6 +412,8 @@ namespace RetubedCoop
             yield return Rest(.5f);
             RaidNeed(high > 1.7f, $"saw him only {high:F1} m up");
             RaidNeed(Thrown > thrownBefore, "was not thrown");
+            RaidNeed(SlamBoom.Booms == booms + 1 && SlamBoom.Shown != "", $"saw {SlamBoom.Booms - booms} explosions {SlamBoom.Shown}");
+            RaidPass($"saw and heard the slam explode, {SlamBoom.Shown}");
             RaidNeed(gap < .8f, $"saw him come apart, {gap:F2} m");
             RaidPass($"saw him come out of the abyss in one piece ({gap:F2} m), {high:F1} m up, and was thrown");
         }

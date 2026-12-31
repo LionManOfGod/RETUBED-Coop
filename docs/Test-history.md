@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.54.3, protocol 108.1 (2026-12-31)
+
+- `-Raid impact -Squad Stalker`, two desktop games, headset at 1.83 m: all passed. The Berserker's slam showed the game's own small explosion, enlarged, on both PCs. It has nothing in it that hurts or alarms anybody.
+- In the run before, the test measured the host's body while it still flew. It then fell into a pit and was put back at the edge on both PCs. The test now waits until a body lies still.
+- The Bosses mod alone, headset at 1.83 m: the same slam and explosion, and the walking player was not hit.
+- Nobody has listened to the new thud in the game yet. Not tried: real headsets, two houses, a guest with an older version.
+
 ## 0.54.2, protocol 108.1 (2026-12-31)
 
 - The Bosses mod alone, headset at 1.83 m, three runs: out of the abyss the Berserker spun at the top for two seconds, came down where the player had stood, lay 0.4 m from there and was up again after the stun. A player who walked on at 2.5 m/s was not hit.
