@@ -31,6 +31,19 @@ namespace RetubedCoop
 
         private static string Key(Store shop) => shop.storeDef.RefId.ToString();
 
+        // Host: whoever comes home from a raid, dead or alive, finds the shops as after any other level.
+        // The game does it itself when somebody gets out, but not when everybody died.
+        internal static int Restocked;
+        private void RestockAfterRaid()
+        {
+            if (!RaidMode.Visited || records == null) return;
+            RaidMode.Visited = false;
+            int before = records.LevelStockCount;
+            records.CompletedLevel();
+            Restocked += before;
+            Debug.Log($"[Store] Back from a raid. {before} shops restock.");
+        }
+
         private void RefreshStock()
         {
             foreach (var shop in Present.All<Store>())

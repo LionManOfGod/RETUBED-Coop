@@ -375,7 +375,7 @@ namespace RetubedCoop
 
         private void StalkerTrial(long now, RaidBots bots)
         {
-            if (raidStep is >= 10 and <= 13 or >= 20 and <= 24) ClearForTrial(now);
+            if (raidStep is >= 10 and <= 13 or >= 20 and <= 24) { ClearForTrial(now); bots.TrialSpot(session.LocalId); }
             stalkerWay ??= new NavMeshPath();
             if (raidStep >= 20) { CrewTrial(now, bots); return; }
             var one = bots.Members[0];

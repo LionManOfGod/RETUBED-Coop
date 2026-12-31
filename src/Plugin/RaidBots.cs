@@ -101,6 +101,13 @@ namespace RetubedCoop
         private static readonly Dictionary<Sosig, Bot> known = new Dictionary<Sosig, Bot>();
         internal static Bot Of(Sosig body) => body && known.TryGetValue(body, out var bot) ? bot : null;
         internal static Action<Interactable> Share;
+        // In a room: whether anybody has it in their hands. The host's own game only knows its own.
+        internal static Func<Interactable, bool> InHand;
+        private static bool Taken(GameObject thing)
+        {
+            foreach (var part in thing.GetComponentsInChildren<Interactable>(true)) if (part.IsBeingHeldOrJointedBodyIsHeld || InHand?.Invoke(part) == true) return true;
+            return false;
+        }
 
         internal readonly List<Bot> Members = new List<Bot>();
         private readonly System.Random random;
@@ -162,6 +169,7 @@ namespace RetubedCoop
         internal readonly Vector3 Start;
         internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed, int most = 9)
         {
+            WatchPits();
             Squad = kind;
             style = styles[(int)kind];
             // The user: bosses and guards are friends. Only the players and the infected are their enemies.
@@ -313,7 +321,6 @@ namespace RetubedCoop
                 BotVoice.Prepare(bot);
                 HeavySteps.Give(body.body);
                 Toughen(bot);
-                body.body.onTakeDamage += hit => { if (bot.Alive) Stagger(bot, hit.summary.position); };
                 Fists(bot);
                 return bot;
             }
@@ -401,7 +408,7 @@ namespace RetubedCoop
         {
             var at = bot.Body.brain.HasMainThreat ? bot.Body.brain.MainThreat.lastSeenPosition : bot.Mind.Danger;
             foreach (var prey in Preys?.Invoke() ?? Enumerable.Empty<Prey>())
-                if ((prey.Eye - at).sqrMagnitude < 3 * 3) return prey.Eye + Vector3.down * .35f;
+                if ((prey.Eye - at).sqrMagnitude < 3 * 3 && bot.Body.body.HeadLink && Sees(prey.Eye, bot.Body.body.HeadLink.transform.position)) return prey.Eye + Vector3.down * .35f;
             return at + Vector3.up * .9f;
         }
 
@@ -487,12 +494,14 @@ namespace RetubedCoop
                 if (!bot.Alive || now > hold.LooseSince + .4f) Drop(bot, hold);
                 return;
             }
+            // Whoever picks it up keeps it, also in the first four seconds.
+            if (hold.Dropped && Taken(hold.Dropped)) hold.Dropped = null;
             if (!bot.Alive || !hold.Dropped || now < hold.DroppedAt + 4 || bot.Mind.Scared) return;
             // One after the other.
             if (hold != bot.Main && !bot.Held && bot.Dropped) return;
-            // He wants it back, unless somebody else has it by now.
+            // He wants it back, unless somebody else has it by now. Nobody takes it out of a player's hands, whatever part they hold.
             var item = SharedItems.Primary(hold.Dropped.GetComponent<Interactable>());
-            if (!hold.Dropped.activeInHierarchy || item.IsBeingHeld || hold.Dropped.TryGetComponent<Storable>(out var kept) && kept.IsInStorage) { hold.Dropped = null; return; }
+            if (!hold.Dropped.activeInHierarchy || item.IsBeingHeld || Taken(hold.Dropped) || hold.Dropped.TryGetComponent<Storable>(out var kept) && kept.IsInStorage) { hold.Dropped = null; return; }
             var at = hold.Dropped.transform.position;
             // On a shelf or under something: after a while he stretches for it.
             if ((at - bot.Body.transform.position).magnitude > (now > hold.DroppedAt + 15 ? 3 : 1.6f))
@@ -530,7 +539,7 @@ namespace RetubedCoop
             var up = Members.Where(m => m.Alive && m.Body.isActiveAndEnabled).ToList();
             if (up.Count == 0)
             {
-                // They sleep far away from everybody. Shots wake them.
+                // They sleep far away from everybody. Shots wake the Breakers only, an alarm wakes everybody.
                 if (Squad == Kind.Breaker && Members.Where(m => m.Alive).ToList() is { Count: > 0 } asleep) Listen(asleep, now);
                 return;
             }
@@ -699,7 +708,8 @@ namespace RetubedCoop
                 goal = there;
                 if ((here - goal).sqrMagnitude < 2.5f * 2.5f)
                 {
-                    if (Squad == Kind.Warden && quarry == null) { Guard(up, goal, now); return; }
+                    summonsUntil = -1;
+                    if (Squad == Kind.Warden && quarry == null && !Curious) { Guard(up, goal, now); return; }
                 }
                 else if (!NavMesh.CalculatePath(here, goal, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) { refusedUntil = now + 6; want = null; }
             }
@@ -718,7 +728,7 @@ namespace RetubedCoop
                 if (path.status != NavMeshPathStatus.PathComplete) return;
             }
             // Whoever runs off with the loot or after a player does not line up at doors.
-            bool rush = leaving && wayOut != null || (quarry != null || Squad == Kind.Breaker && want != null) && (here - goal).sqrMagnitude > 15 * 15;
+            bool rush = leaving && wayOut != null || (Summoned && want != null || quarry != null || Squad == Kind.Breaker && want != null) && (here - goal).sqrMagnitude > 15 * 15;
             if (now > fightUntil && !rush && Ahead(here, now)) { Begin(now); BotVoice.Say(leader, "door"); Breach(up, now); return; }
             if (rush)
             {

@@ -42,7 +42,7 @@ param(
     [switch]$Blueprints,
     # rescue: shopkeepers the guest still needs are in the raid. runs: they and the squads are in every level.
     # Two enemies in a raid. One gets out alone, or dies. Both meet in the Hub again.
-    [ValidateSet('','exit','death','walk','bots','rates','cost','squadcost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','homeschute','homesgrind','server','servermods','timmys','modes','doors','besthost','besthostfail','takeover')][string]$Raid = '',
+    [ValidateSet('','exit','death','walk','bots','rates','cost','squadcost','sight','rescue','runs','solo','goals','sounds','trio','triohub','trioraid','againsthost','homes','homeschute','homesgrind','server','servermods','timmys','modes','doors','besthost','besthostfail','takeover','impact')][string]$Raid = '',
     [int]$RaidSeed,
     # Which squad comes first in a raid with bots.
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
@@ -108,7 +108,7 @@ $lowest = [double]::MaxValue
 $alone = $Solo -or $GuestLeaves -or $Late
 $roles = if ($Solo) { ,'solo' } elseif ($GuestLeaves) { 'leaver-host','leaver-guest' } elseif ($Late) { 'late-host','late-guest' } elseif ($Match -eq 'group' -or $Raid -match '^(trio|against|server)') { 'host','guest','third-guest' } else { 'host','guest' }
 $meet = Join-Path $lab "OwnSaves\meet-$($started.ToString('yyyyMMdd-HHmmss'))"
-if ($env:RETUBED_LAB_ART -or $Raid -match '^(trio|against|homes|server|modes|best|takeover)') { New-Item -ItemType Directory -Force $meet | Out-Null }
+if ($env:RETUBED_LAB_ART -or $Raid -match '^(trio|against|homes|server|modes|best|takeover|impact)') { New-Item -ItemType Directory -Force $meet | Out-Null }
 $runs = foreach ($role in $roles) {
     $data = Join-Path $lab "OwnSaves\$role"
     if (!$Again) {
@@ -143,6 +143,7 @@ $runs = foreach ($role in $roles) {
     $info.Environment['RETUBED_COOP_TRIAL_OWNSAVE'] = $role
     if ($RestLeaves) { $info.Environment['RETUBED_COOP_TRIAL_RESTLEAVE'] = $RestLeaves }
     if ($Squad) { $info.Environment['RETUBED_COOP_TRIAL_BOTS'] = $Squad }
+    if ($env:RETUBED_COOP_TRIAL_DOORLOOK) { $info.Environment['RETUBED_COOP_TRIAL_DOORLOOK'] = '1' }
     if ($Inventory) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = '1' }
     if ($Travel) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'travel' }
     if ($LentGuns) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'guns' }
@@ -154,7 +155,7 @@ $runs = foreach ($role in $roles) {
     elseif ($Boxes) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'shop' }
     if ($Blueprints) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'blueprints' }
     if ($env:RETUBED_COOP_TRIAL_QUIET) { $info.Environment['RETUBED_COOP_TRIAL_QUIET'] = $env:RETUBED_COOP_TRIAL_QUIET }
-    if ($env:RETUBED_LAB_ART -or $Raid -match '^(trio|against|homes|server|modes|best|takeover)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
+    if ($env:RETUBED_LAB_ART -or $Raid -match '^(trio|against|homes|server|modes|best|takeover|impact)') { $info.Environment['RETUBED_COOP_TRIAL_MEET'] = $meet; if ($env:TRIO_NET) { $info.Environment['RETUBED_COOP_TRIAL_NET'] = $env:TRIO_NET } }
     if ($Raid) { $info.Environment['RETUBED_COOP_TRIAL_RAID'] = $Raid; if ($RaidSeed) { $info.Environment['RETUBED_COOP_TRIAL_RAID_SEED'] = "$RaidSeed" } }
     if ($Raid -in 'runs','solo','goals','timmys') { $info.Environment['RETUBED_COOP_TRIAL_SQUADS'] = '1' }
     foreach ($key in 'RETICLES','LIE','TWELVE') { if ([Environment]::GetEnvironmentVariable("RETUBED_COOP_TRIAL_$key")) { $info.Environment["RETUBED_COOP_TRIAL_$key"] = [Environment]::GetEnvironmentVariable("RETUBED_COOP_TRIAL_$key") } }
@@ -268,6 +269,7 @@ foreach ($run in $runs) {
         elseif ($Raid -eq 'takeover') { if ($run.Role -eq 'host') { 'is in the raid, headset','for the other one and went','opened the Hub for the others and leads it','meets the guest in the Hub' } else { 'runs the raid after','is in the Hub with the host again' } }
         elseif ($Raid -eq 'besthostfail') { 'after a move that failed','stays there' }
         elseif ($Raid -eq 'besthost') { if ($run.Role -eq 'host') { 'leads the room on the other PC','started a level on the other PC','has the room on the own PC again' } else { 'runs the leader''s room','goes by the leader''s settings','runs the level that the leader started','has the own settings back' } }
+        elseif ($Raid -eq 'impact') { if ($run.Role -eq 'host') { 'squads go to gunshots','squads run to the alarm','is unknown to the Stalker','stays known to the Stalker','is lost to the Stalker','is given away to the Berserker','saw the Sniper leave','saw the guest fly','woke the guest','was woken by the guest','was slammed' } else { 'keeps the Sniper''s gun','sees the own body where','sees the host''s body in the same place','woke the host','come out of the abyss' } }
         elseif ($Raid -eq 'doors') { if ($run.Role -eq 'host') { 'shot a door down','broke' } else { 'broken doors and can walk through','still has them open' } }
         elseif ($Raid -eq 'walk') { if ($run.Role -eq 'host') { 'entered the raid as squad','walk away from its start' } else { 'entered the raid as squad' } }
         elseif ($Raid -eq 'bots') { if ($run.Role -eq 'guest') { 'entered the raid as squad','bots in their shirts','sees them shoot' } elseif ($Squad -eq 'Stalker') { 'entered the raid as squad','with guns in their hands','ambushed from behind','saw the Stalker flee' } else { 'entered the raid as squad','with guns in their hands','was shot at','found a real' } }

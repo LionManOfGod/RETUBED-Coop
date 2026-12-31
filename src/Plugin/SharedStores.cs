@@ -55,6 +55,7 @@ namespace RetubedCoop
                     session.Scanned += RemoteScan;
                     if (!session.Playing)
                     {
+                        RestockAfterRaid();
                         shared.AcceptPickup = Collect;
                         patch.Patch(AccessTools.Method(typeof(MultiGrabInstance),nameof(MultiGrabInstance.Create),
                             new[] { typeof(MultiGrabProfile),typeof(MultiGrabProfile.MultiGrabPose),

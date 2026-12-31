@@ -31,6 +31,7 @@ namespace RetubedCoop
             if (raidTrial == "triohub") { UpdateTrioHubTrial(); return; }
             if (raidTrial == "trioraid") { UpdateTrioRaidTrial(now); return; }
             if (raidTrial == "againsthost") { UpdateAgainstRaidTrial(now); return; }
+            if (raidTrial == "impact") { UpdateImpactTrial(now); return; }
             if (MeetingTrial) { UpdateMeetingTrial(); return; }
             if (BestHostTrial) { UpdateBestHostTrial(); return; }
             if (raidTrial is "homes" or "homeschute" or "homesgrind") { UpdateHomeTrial(); return; }
@@ -68,6 +69,9 @@ namespace RetubedCoop
                     Debug.Log($"[Raid] In the Hub: {local.Health} and {string.Join(" ", targets.Values.Select(t => t.Member.Health))} health.");
                     PoseSession.TrialTwelve = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TWELVE") == "1";
                     int? seed = int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RAID_SEED"), out int wanted) ? wanted : (int?)null;
+                    // A shop that is bought empty, so that something can restock afterward.
+                    storage.Stock.Save("trial shop", CampaignStock.Restock.AfterLevel, new CampaignStock.Box[0]);
+                    Debug.Log($"[Trio] {storage.Stock.LevelStockCount} shops keep what is left in them.");
                     RaidNeed(campaign.LaunchRaid(PoseSession.RaidSquads.Alone, seed), "it did not start");
                     return;
                 }
@@ -167,12 +171,15 @@ namespace RetubedCoop
             }
             else if (raidStep == 3)
             {
-                Pull(raid.TrialExit(false));
+                // Nobody gets out: the game does not count that as a finished level.
+                if (raidTrial == "death") local.Damage(local.Maximum * 4); else Pull(raid.TrialExit(false));
                 raidStep = 4;
             }
             else if (raidStep == 4 && hub && session.Tracks.Count == 1 && session.PartyReady)
             {
                 RaidPass("is back in the Hub with the other player");
+                RaidNeed(storage.Stock.LevelStockCount == 0 && (raidTrial != "death" || SharedStores.Restocked == 1), $"{storage.Stock.LevelStockCount} shops stay empty, {SharedStores.Restocked} restocked");
+                RaidPass("finds the shops full again" + (raidTrial == "death" ? " although everybody died" : ""));
                 raidStep = 5;
                 raidAt = now + 6000;
             }

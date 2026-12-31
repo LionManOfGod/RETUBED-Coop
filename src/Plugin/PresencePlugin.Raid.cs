@@ -51,6 +51,7 @@ namespace RetubedCoop
             LagLog.Step("voice start");
             BotVoice.Spoken = SoundRelay.Speak;
             RaidBots.Share = item => { if (item) shared?.Register(item, true); };
+            RaidBots.InHand = item => shared != null && shared.CurrentHolder(item, clock.ElapsedMilliseconds) != 0;
             squad.SameSide = null;
         }
 
@@ -63,6 +64,7 @@ namespace RetubedCoop
             session.RaidHostile = null;
             RaidMode.IsPlayer = null;
             RaidBots.Share = null;
+            RaidBots.InHand = null;
             RaidBots.Preys = null;
             BotVoice.Spoken = null;
             BotVoice.Stop();

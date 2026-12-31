@@ -23,18 +23,26 @@ namespace RetubedCoop
             if (guest || clock == null) return;
             long now = clock.ElapsedMilliseconds;
             if (shoves.TryGetValue(id, out var before) && now - before.Time < 200) push += before.Push;
-            shoves[id] = (at, Vector3.ClampMagnitude(push, 300), now);
+            shoves[id] = (at, Vector3.ClampMagnitude(push, 700), now);
         }
 
         // A hit that only says how much it hurt. Taking somebody's whole health sends them off their feet.
-        private const float ShovePerLife = 120;
+        private const float ShovePerLife = 600;
         private void Shove(ulong id, Transform head, Vector3 at, Vector3 way, float amount)
         {
             if (!head) return;
             // From the side that was hit toward the middle of the body.
             if (way.sqrMagnitude < .01f) way = Vector3.ProjectOnPlane(head.position - at, Vector3.up);
             if (way.sqrMagnitude < .0001f) return;
-            Shove(id, at, way.normalized * (ShovePerLife * Mathf.Clamp(amount / Mathf.Max(1, player.MaxHealth), .15f, 1)));
+            Shove(id, at, way.normalized * (ShovePerLife * Mathf.Clamp(amount / Mathf.Max(1, player.MaxHealth), .4f, 1)));
+        }
+
+        // Host: the Berserker threw this player. If that was the end of them, their body flies on just as fast.
+        private readonly Dictionary<ulong, (Vector3 Speed, long Time)> launches = new();
+        internal static float Launched;
+        private void Launch(ulong id, Vector3 speed)
+        {
+            if (!guest && clock != null) launches[id] = (speed, clock.ElapsedMilliseconds);
         }
 
         private void Forget(ulong id)
@@ -69,10 +77,18 @@ namespace RetubedCoop
                     LastShove = shove.Push;
                     Debug.Log($"[Fall] {id} goes down at {speed.magnitude:F1} m/s with a blow of {shove.Push.magnitude:F0} Ns.");
                 }
+                if (launches.TryGetValue(id, out var launch) && now - launch.Time < 600)
+                {
+                    body.Launch(launch.Speed);
+                    Launched = launch.Speed.magnitude;
+                    Debug.Log($"[Fall] The Berserker sends the body of {id} flying at {Launched:F1} m/s.");
+                }
+                launches.Remove(id);
                 shoves.Remove(id);
                 fallen.Add(id, body);
             }
             HoldBody(id, member, body, now);
+            if (body.OutOfReach(player.CharacterController.Motor.StableGroundLayers)) Debug.Log($"[Fall] The body of {id} fell into a pit and is back at the edge.");
             body.Update();
             member.Body = body.Links;
             if (now < body.NextSend) return;
@@ -117,6 +133,7 @@ namespace RetubedCoop
             stars.Clear();
             motion.Clear();
             shoves.Clear();
+            launches.Clear();
         }
 
         private readonly HashSet<(ulong, Side)> holding = new HashSet<(ulong, Side)>();

@@ -14,6 +14,7 @@ namespace RetubedCoop
     {
         private const int BrokenDoors = 6;
         private int[] doorPicks;
+        private bool surveyed;
         private float doorGuestAt;
 
         private int doorShots;
@@ -43,6 +44,7 @@ namespace RetubedCoop
                 // Two of each kind of door, one for each direction. The same choice in both games.
                 doorPicks ??= Enumerable.Range(0, doors.Count).Where(i => doors.At(i) && doors.At(i).IsNotOpen && DoorSmash.Breakable(doors.At(i)))
                     .GroupBy(i => doors.At(i).GetType().Name + doors.At(i).name).OrderBy(g => g.Key).SelectMany(g => g.Take(2)).Take(BrokenDoors).ToArray();
+                if (DoorSurvey.On && !guest && !surveyed) { surveyed = true; DoorSurvey.Run(); }
                 if (!guest)
                 {
                     RaidNeed(doorPicks.Length >= 2, "there are no doors to break");

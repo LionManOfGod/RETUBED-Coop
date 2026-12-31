@@ -53,21 +53,47 @@ namespace RetubedCoop
             all.PlaySound(sound, new Low(.4f) { WorldPos = at });
         }
 
+        // Whatever he hits: a fist and the game's heaviest blow, both far down, with a sharp one on top. Once for each hit,
+        // though whoever is hit and the host both say so.
+        internal static int Thwacks;
+        private static float thwackAt = -1;
+        private static EventReference fist, heavy;
+        internal static void Thwack(Vector3 at)
+        {
+            var all = Singleton<global::Audio>.I;
+            if (!all || Time.unscaledTime < thwackAt + .15f) return;
+            if (fist.IsNull || heavy.IsNull)
+                foreach (var body in Resources.FindObjectsOfTypeAll<SosigBody>())
+                {
+                    if (fist.IsNull) fist = punchOf(body);
+                    if (heavy.IsNull) heavy = heavyOf(body);
+                    if (!fist.IsNull && !heavy.IsNull) break;
+                }
+            thwackAt = Time.unscaledTime;
+            Thwacks++;
+            void Hit(EventReference sound, float pitch, float volume) { if (!sound.IsNull) all.PlaySound(sound, new Low(pitch, volume, 10) { WorldPos = at }); }
+            Hit(heavy, .55f, 3);
+            Hit(fist, .6f, 3);
+            Hit(fist, .9f, 1.5f);
+        }
+        private static readonly AccessTools.FieldRef<SosigBody, EventReference> punchOf = AccessTools.FieldRefAccess<SosigBody, EventReference>("bluntHitSoundPunch"), heavyOf = AccessTools.FieldRefAccess<SosigBody, EventReference>("bluntHitSoundLarge");
+
         private sealed class Low : SoundParams
         {
-            private readonly float pitch;
-            internal Low(float deep)
+            private readonly float pitch, volume;
+            internal Low(float deep, float loud = Volume, float hard = 1)
             {
                 pitch = deep;
+                volume = loud;
                 OcclusionGroup = AudioOcclusionGroup.Near;
                 OcclusionInterval = 0;
-                ExtraParameters = new[] { ("Intensity", 1f), ("Pitch", -2f) };
+                ExtraParameters = new[] { ("Intensity", hard), ("Pitch", -2f) };
             }
             public override void Apply(EventInstance evt)
             {
                 base.Apply(evt);
                 evt.setPitch(pitch);
-                evt.setVolume(Volume);
+                evt.setVolume(volume);
                 evt.setProperty(EVENT_PROPERTY.MAXIMUM_DISTANCE, Range);
                 evt.getVolume(out Took);
             }

@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.54.0, protocol 108.1 (2026-12-30)
+
+- `-Raid impact -Squad Stalker`, two desktop games, headset at 1.83 m: both squads that were awake, idle and could walk there went to gunshots, in earlier runs three of three. Four of five squads were measurably nearer to an alarm after 25 seconds, and the fifth had walked 32 m but stood where no way could be measured. In the run before it was five of five.
+- The same run: the Stalker's crew knew of nobody until he saw the host. After 22 seconds out of sight he still knew, his friends did not, and after 32 he had forgotten too. The Sniper alone gave the host away to the Berserker, and not to the Stalker.
+- The same run: the Sniper left the guest's gun in the guest's hand. The Berserker's killing blow threw the guest's body 32 m and the host's 27 m. Both games had the bodies within 0.3 m of each other, and each player could wake the other. He came back out of the abyss, seen by the guest, hit once for 20 and threw both.
+- `-Raid death`: everybody died, and an emptied shop was full again in the Hub. Before, only a raid that somebody got out of restocked the shops.
+- `-Raid bots -Squad Stalker`: the Berserker hit both players, the Sniper shot twice, the Stalker struck from behind and fled. The guest saw it and did not hear his steps and doors.
+- The Bosses mod alone, headset at 1.83 m: all three dodged, the Berserker jumped at a player on a block of 1.1 m, went over an edge and two railings and came back once each time. There was no place for the block of 2.2 m in this level. An earlier run passed it.
+- `-Raid exit`, `-Raid doors` and the code tests passed.
+- Not tried: real headsets, two houses, and a mixed room with an older version.
+
 ## 0.53.1, protocol 108.1 (2026-12-30)
 
 - The Bosses mod alone, headset at 1.83 m, a real pistol in the hand: with the gun on them for 35 seconds the Stalker stepped aside 11 times, the Berserker 5 and the Sniper 11. With the gun pointing away nobody did. No step came in a charge or while the Sniper aimed.

@@ -346,10 +346,13 @@ namespace RetubedCoop
             Debug.Log("[Raid] Somebody called the last exit.");
         }
 
+        // Since the Hub was last open. The game only counts its own exits as a finished level.
+        internal static bool Visited;
         private long nextWarm;
         internal void Tick(long now)
         {
             if (map == null || !session.Playing) return;
+            Visited = true;
             HoldGates(now);
             // Who came last had no time for it.
             if (guest && now >= nextWarm) nextWarm = BotGear.Warm(true) ? long.MaxValue : now + 300;
@@ -382,40 +385,47 @@ namespace RetubedCoop
             Sound();
         }
 
-        // Every squad is in every raid. The first ones begin where no squad of players does, the others deeper in.
+        // Every squad is in every raid, each in another section, and in another one than in the raid before.
         // One after another, so that nobody's picture stops for all of them at once.
         private int botsNext;
         private bool AllMade => botsNext >= RaidBots.Kinds;
-        // The Breakers are only where the Habs are.
-        internal int SquadsHere => RaidBots.Kinds - (map.Parts.Any(p => p.Level.displayName == "Habs") ? 0 : 1);
-        private RaidMap.Part[] Home(RaidBots.Kind kind) => kind == RaidBots.Kind.Breaker ? map.Parts.Where(p => p.Level.displayName == "Habs").ToArray() :
-            map.Parts.Where(p => p.Tier == (kind == RaidBots.Kind.Timmy || kind == RaidBots.Kind.Magpie ? 0 : Mathf.Min(1, map.Parts.Max(o => o.Tier)))).ToArray();
+        internal int SquadsHere => RaidBots.Kinds;
+        // Where each squad began in the last raid of this host.
+        private static readonly Dictionary<RaidBots.Kind, string> lastHomes = new Dictionary<RaidBots.Kind, string>();
+        private static bool IsHabs(RaidMap.Part part) => part.Level.displayName == "Habs";
+        // The Breakers stay in the Habs when there are any.
+        private RaidMap.Part[] Home(RaidBots.Kind kind) => kind == RaidBots.Kind.Breaker && map.Parts.Any(IsHabs) ? map.Parts.Where(IsHabs).ToArray() : map.Parts.ToArray();
+        private RaidMap.Part PartOf(Vector3 at) => map.At(LevelLayoutUtils.WorldPosToGridCoord(at, map.CellSize));
 
         internal bool BotsReady => AllMade && Bots.All(b => b.Complete);
         private Vector3? BotStart(int number, RaidBots.Kind kind)
         {
             var starts = InOrder(map);
-            var taken = session.Raiders.Select(id => StartOf(System.Math.Max(1, session.SquadOf(id)), Facility.Run.seed, starts.Length)).ToArray();
-            var free = Enumerable.Range(0, starts.Length).Where(i => !taken.Contains(i)).ToArray();
-            var home = Home(kind);
-            // The easy squads begin where players could have, one squad for each such place.
-            if (home.Any(p => p.Tier == 0) && kind != RaidBots.Kind.Breaker)
-                foreach (int i in free) if (home.Contains(map.At(LevelLayoutUtils.WorldPosToGridCoord(starts[i].transform.position, map.CellSize))) && !Bots.Any(b => (b.Start - starts[i].transform.position).sqrMagnitude < 12 * 12)) return starts[i].transform.position;
             var random = new System.Random(unchecked(Facility.Run.seed ^ 0x57414954 + number * 7919));
             var path = new UnityEngine.AI.NavMeshPath();
+            lastHomes.TryGetValue(kind, out string last);
+            // The emptiest section first. The Habs count as taken by the Breakers, also before they are there.
+            var home = Home(kind).OrderBy(p => Bots.Count(b => PartOf(b.Start) == p) + (kind != RaidBots.Kind.Breaker && IsHabs(p) ? 1 : 0))
+                .ThenBy(p => p.Name == last ? 1 : 0).ThenBy(_ => random.Next()).ToArray();
+            var rooms = home.SelectMany(p => BotRooms(new[] { p }).OrderBy(_ => random.Next())).ToArray();
+            // Nobody meets the hard ones in the first minute.
+            float clear = kind == RaidBots.Kind.Timmy || kind == RaidBots.Kind.Magpie ? 45 : 65;
+            bool leads = UnityEngine.AI.NavMesh.SamplePosition(starts[0].transform.position, out var from, 4, UnityEngine.AI.NavMesh.AllAreas);
             Vector3? spare = null;
-            var rooms = BotRooms(home).OrderBy(_ => random.Next()).ToArray();
             // A small map may have no room that far from everybody. Then a little closer will do.
-            foreach (var (apart, room) in new[] { 25f, 12f }.SelectMany(a => rooms.Select(r => (a, r))))
+            foreach (var (apart, off) in new[] { (35f, clear), (20f, 45f), (12f, 45f) })
             {
-                if (apart < 25 && spare.HasValue) break;
-                if (eyes.Any(e => (e - room).sqrMagnitude < 45 * 45) || Bots.Any(b => (b.Start - room).sqrMagnitude < apart * apart) ||
-                    starts.Any(s => (s.transform.position - room).sqrMagnitude < apart * apart)) continue;
-                if (!UnityEngine.AI.NavMesh.SamplePosition(room, out var floor, 4, UnityEngine.AI.NavMesh.AllAreas)) continue;
-                spare = spare ?? floor.position;
-                if (UnityEngine.AI.NavMesh.SamplePosition(starts[0].transform.position, out var from, 4, UnityEngine.AI.NavMesh.AllAreas) &&
-                    UnityEngine.AI.NavMesh.CalculatePath(from.position, floor.position, UnityEngine.AI.NavMesh.AllAreas, path) &&
-                    path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete) return floor.position;
+                foreach (var room in rooms)
+                {
+                    if (eyes.Any(e => (e - room).sqrMagnitude < off * off) || Bots.Any(b => (b.Start - room).sqrMagnitude < apart * apart) ||
+                        starts.Any(s => (s.transform.position - room).sqrMagnitude < Mathf.Min(25, apart) * Mathf.Min(25, apart))) continue;
+                    if (!UnityEngine.AI.NavMesh.SamplePosition(room, out var floor, 4, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                    spare = spare ?? floor.position;
+                    if (!leads || !UnityEngine.AI.NavMesh.CalculatePath(from.position, floor.position, UnityEngine.AI.NavMesh.AllAreas, path) || path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete) continue;
+                    lastHomes[kind] = PartOf(floor.position)?.Name;
+                    return floor.position;
+                }
+                if (spare.HasValue) break;
             }
             return spare;
         }
@@ -423,6 +433,14 @@ namespace RetubedCoop
             .Where(r => r.instance && r != HiddenRoom && r != BossRoom && r != AlarmRoom && !IsCaptive(r)).Select(r => r.instance.transform.position);
 
         internal readonly List<RaidBots> Bots = new List<RaidBots>();
+        // An alarm calls another squad.
+        internal RaidBots Send(RaidBots.Kind kind, Vector3 start)
+        {
+            if (!WithBots || !AllMade) return null;
+            var squad = new RaidBots(kind, Bots.Count + RaidBots.Kinds, start, BotRooms(), Facility.Run.seed);
+            Bots.Add(squad);
+            return squad;
+        }
         internal static bool WithBots = true;
         private bool botsTried;
         private long botsAt;
@@ -445,8 +463,7 @@ namespace RetubedCoop
                 {
                     var kind = RaidBots.Drawn(Facility.Run.seed)[number];
                     // Breakers walk about in the Habs. The others go where they like.
-                    if (kind == RaidBots.Kind.Breaker && Home(kind).Length == 0) Debug.Log("[Bots] No Habs in this raid, so no Breakers.");
-                    else if (BotStart(number, kind) is { } start)
+                    if (BotStart(number, kind) is { } start)
                     {
                         Bots.Add(new RaidBots(kind, number, start, BotRooms(kind == RaidBots.Kind.Breaker ? Home(kind) : null), Facility.Run.seed));
                         Debug.Log($"[Raid] The {kind} squad starts in {map.At(LevelLayoutUtils.WorldPosToGridCoord(start, map.CellSize))?.Name}.");

@@ -21,9 +21,15 @@ namespace RetubedCoop
         }
 
         // The fight asks where a target in sight is, before anything asks whether there still is one.
-        private static void Look(ref Threat ____mainThreat)
+        // The squads do not see through a closed door either.
+        private static void Look(SosigBrain __instance, ref Threat ____mainThreat)
         {
             if (____mainThreat.canSee && !There(AISystem.EM, ____mainThreat.entity)) ____mainThreat.canSee = false;
+            if (____mainThreat.canSee && __instance.sosig && RaidBots.Of(__instance.sosig) != null && __instance.sosig.body.HeadLink && DoorFire.Shut(__instance.sosig.body.HeadLink.transform.position, ____mainThreat.GetPosition()))
+            {
+                ____mainThreat.canSee = false;
+                if (DoorFire.Blind++ == 0) Debug.Log("[Doors] A closed door hides somebody from a boss.");
+            }
         }
 
         private static void Choose(EntityManager __0, Entity __3, ref bool __result)

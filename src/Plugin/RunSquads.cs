@@ -108,17 +108,33 @@ namespace RetubedCoop
                 if (On.Value && (TrialAll || random.Next(100) < Odds(other, Number(level)))) kinds.Add(other);
             if (kinds.Count == 0) { Debug.Log($"[Bots] No squad in {level} this time."); return; }
             var rooms = facility.levelGen.level.layout.rooms.Where(r => r.instance && !Closed(r.instance)).Select(r => r.instance.transform.position).ToList();
-            if (alone)
-            {
-                // A room brings these along.
-                patch = new Harmony("lionmanofgod.coop.squads");
-                Hush.Start(patch, false);
-                GrenadeSense.Start(patch);
-                TwinGuns.Start(patch);
-                Mercy.Start(patch);
-            }
+            if (alone) Prepare();
             Debug.Log($"[Bots] Bosses in {level}: {string.Join(", ", kinds)}.");
             foreach (var one in kinds) waiting.Enqueue(() => Spawn(one, level, eyes, rooms, random, seed, one == kind || TrialAll ? 9 : 1));
+        }
+
+        // A room brings these along.
+        private static void Prepare()
+        {
+            if (patch != null) return;
+            patch = new Harmony("lionmanofgod.coop.squads");
+            Hush.Start(patch, false);
+            GrenadeSense.Start(patch);
+            TwinGuns.Start(patch);
+            Mercy.Start(patch);
+        }
+
+        // An alarm calls another squad, whoever is in this level already.
+        internal static RaidBots Send(RaidBots.Kind kind, Vector3 start, bool alone)
+        {
+            var facility = Present.First<Facility>();
+            if (!facility) return null;
+            if (alone) Prepare();
+            var rooms = facility.levelGen.level.layout.rooms.Where(r => r.instance && !Closed(r.instance)).Select(r => r.instance.transform.position).ToList();
+            var squad = new RaidBots(kind, Bots.Count, start, rooms, unchecked(Facility.Run.seed + 7 * (Bots.Count + 1)));
+            Bots.Add(squad);
+            starts.Add(squad.Start);
+            return squad;
         }
 
         // One squad after the other, each once the one before is whole.

@@ -177,7 +177,7 @@ namespace RetubedCoop
         private static bool Sees(Vector3 from, Vector3 to)
         {
             foreach (var hit in Physics.RaycastAll(from, to - from, (to - from).magnitude, ~0, QueryTriggerInteraction.Ignore))
-                if (hit.distance > .35f && (hit.point - to).sqrMagnitude > .35f * .35f && !hit.rigidbody && !hit.collider.GetComponentInParent<Sosig>() && !hit.collider.GetComponentInParent<Player>()) return false;
+                if (hit.distance > .35f && (hit.point - to).sqrMagnitude > .35f * .35f && (!hit.rigidbody || hit.collider.GetComponentInParent<Door>()) && !hit.collider.GetComponentInParent<Sosig>() && !hit.collider.GetComponentInParent<Player>()) return false;
             return true;
         }
 
@@ -203,10 +203,16 @@ namespace RetubedCoop
             // He sneaks or he runs. He never walks.
             mind.Walk = false;
             var head = bot.Body.body.HeadLink.transform.position;
-            var preys = Preys?.Invoke().ToList();
-            if (preys == null || preys.Count == 0) { mind.Spray = mind.Cover = null; return; }
+            var preys = Known(bot, now);
+            if (preys.Count == 0)
+            {
+                if (Hunting != Hunt.Follow) { Hunting = Hunt.Follow; huntAt = now; moveAt = 0; }
+                Prowl(bot, now);
+                return;
+            }
             // Whoever is alone or badly hurt is worth a longer way. He does not change his mind all the time.
-            var prey = preys.OrderBy(p => (p.Eye - head).magnitude - (p.Hurt ? 30 : 0) - (preys.Any(o => o.Id != p.Id && (o.Eye - p.Eye).sqrMagnitude < 15 * 15) ? 0 : 30) - (p.Id == chosen ? 12 : 0)).First();
+            // After an alarm it is whoever is at that door.
+            var prey = preys.OrderBy(p => (p.Eye - (Summoned ? summons : head)).magnitude - (p.Hurt ? 30 : 0) - (preys.Any(o => o.Id != p.Id && (o.Eye - p.Eye).sqrMagnitude < 15 * 15) ? 0 : 30) - (p.Id == chosen ? 12 : 0)).First();
             chosen = prey.Id;
             var way = head - prey.Eye;
             float away = way.magnitude;

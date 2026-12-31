@@ -258,7 +258,8 @@ namespace RetubedCoop
             if (knock.Kind == KnockKind.Throw)
             {
                 Throw(player, new Vector3(knock.Ix, knock.Iy, knock.Iz) / LimbMass);
-                Thud(player.Head.position + new Vector3(knock.X, knock.Y, knock.Z), knock.Strength, knock.Sound);
+                var there = player.Head.position + new Vector3(knock.X, knock.Y, knock.Z);
+                if (knock.Sound < Knock.Stab) HeavySteps.Thwack(there); else Thud(there, knock.Strength, knock.Sound);
                 return;
             }
             // The blow after the one that woke them does not put them down again.
@@ -287,15 +288,12 @@ namespace RetubedCoop
             finally { markStyle = null; }
         }
 
-        // Off their feet and away, however fast they already go that way.
+        // Off their feet and away. As hard as it comes, on top of how fast they already go.
         internal static int Thrown;
         private void Throw(Player one, Vector3 push)
         {
-            push = Vector3.ClampMagnitude(push, 12);
-            var walks = one.CharacterController;
-            float already = Vector3.Dot(walks.Velocity + thrown, push.normalized);
-            thrown += push.normalized * Mathf.Max(0, push.magnitude - Mathf.Max(0, already));
-            walks.Motor.ForceUnground(.1f);
+            thrown += push;
+            one.CharacterController.Motor.ForceUnground(.1f);
             Thrown++;
             Debug.Log($"[Knock] The Berserker throws this player at {push.magnitude:F1} m/s.");
         }
@@ -308,21 +306,22 @@ namespace RetubedCoop
             var source = by.GetDamageSource();
             source.weaponName = RaidBots.WeaponOf(by);
             byte sound = RaidBots.SoundOf(by);
+            walker.Launch(id == 0 && walker.session != null ? walker.session.LocalId : id, push);
             var hit = new DamageSummary { amount = damage / Mathf.Max(.01f, RemoteTarget.NativeScale), position = at, direction = push, source = source };
             if (walker.session == null || id == walker.session.LocalId)
             {
                 var box = (PlayerHitbox)AccessTools.Field(typeof(Player), "_hitboxTorso").GetValue(one);
                 hit.collider = box.Collider;
-                box.MeleeHit(hit);
+                if (damage > 0) box.MeleeHit(hit);
                 walker.Throw(one, push);
-                Thud(at, damage * 2.4f, sound);
+                if (sound >= Knock.Stab) Thud(at, damage * 2.4f, sound);
                 return;
             }
             if (!walker.targets.TryGetValue(id, out var target) || !target.TorsoBox) return;
             hit.collider = target.TorsoBox.Collider;
-            target.TorsoBox.ReceiveMelee(hit);
+            if (damage > 0) target.TorsoBox.ReceiveMelee(hit);
             walker.session.PublishKnock(Describe(id, KnockKind.Throw, at - target.HeadPosition, push * LimbMass, damage * 2.4f, 0, sound));
-            Thud(at, damage * 2.4f, sound);
+            if (sound >= Knock.Stab) Thud(at, damage * 2.4f, sound);
         }
 
         private void Apply(Knock knock, bool enemy)

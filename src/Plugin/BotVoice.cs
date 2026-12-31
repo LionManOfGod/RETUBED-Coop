@@ -25,7 +25,9 @@ namespace RetubedCoop
 
         internal static readonly Dictionary<string, Moment> Moments = new Dictionary<string, Moment>
         {
-            ["death"] = new Moment { Rank = 4, Else = "pain" },
+            ["death"] = new Moment { Rank = 5, Else = "pain" },
+            // An arm or a leg is gone. That cuts off everything else.
+            ["severed"] = new Moment { Rank = 4, Else = "broken" },
             ["broken"] = new Moment { Rank = 3, Rest = 2, Else = "pain" },
             ["cut"] = new Moment { Rank = 3, Rest = 2, Else = "pain" },
             ["stunned"] = new Moment { Rank = 3, Rest = 4, Else = "pain" },
@@ -63,7 +65,8 @@ namespace RetubedCoop
                 case SosigVoice.Line.Pain: return "pain";
                 case SosigVoice.Line.Death: case SosigVoice.Line.DeathFromPlayer: return "death";
                 case SosigVoice.Line.Concussed: case SosigVoice.Line.Blinded: case SosigVoice.Line.Deafened: return "stunned";
-                case SosigVoice.Line.JointBreak: case SosigVoice.Line.BackBroken: case SosigVoice.Line.NeckBroken: case SosigVoice.Line.Severed: return "broken";
+                case SosigVoice.Line.JointBreak: case SosigVoice.Line.BackBroken: case SosigVoice.Line.NeckBroken: return "broken";
+                case SosigVoice.Line.Severed: return "severed";
                 case SosigVoice.Line.Stabbed: case SosigVoice.Line.Sliced: return "cut";
                 case SosigVoice.Line.Ignited: return "pain";
                 case SosigVoice.Line.EnemySpotted: case SosigVoice.Line.Alert: case SosigVoice.Line.SurpriseAlert: return "spotted";
@@ -156,25 +159,23 @@ namespace RetubedCoop
         {
             string character = Character(bot.KindNumber, bot.Number);
             var moment = Moments[line];
-            if (VoiceBank.Takes(character, line).Count == 0)
-            {
-                if (moment.Else == null || VoiceBank.Takes(character, moment.Else).Count == 0) return null;
-                line = moment.Else;
-            }
+            while (VoiceBank.Takes(character, line).Count == 0) if ((line = Moments[line].Else) == null) return null;
+            // The Berserker finishes what he shouts in a fight, however often he is hit meanwhile.
+            int rank = bot.Fury != null && moment != Moments["stunned"] && moment.Rank == 3 && (line is "pain" or "cut" or "broken") ? 1 : moment.Rank;
             float now = Time.unscaledTime;
             if (!bot.Body || !bot.Body.body.HeadLink || bot.Body.body.HeadLink.IsExploded || !bot.Body.isActiveAndEnabled || bot.Silent) return false;
             if (bot.SaysAgain.TryGetValue(line, out float after) && now < after && moment.Rank < 4) return false;
             var head = bot.Body.body.HeadLink.transform;
-            if (mouths.TryGetValue(head, out var mouth) && mouth.Source && mouth.Speaks && mouth.Rank >= moment.Rank) return false;
-            if (waits.TryGetValue(head, out var wait) && wait.Rank >= moment.Rank) return false;
+            if (mouths.TryGetValue(head, out var mouth) && mouth.Source && mouth.Speaks && mouth.Rank >= rank) return false;
+            if (waits.TryGetValue(head, out var wait) && wait.Rank >= rank) return false;
             // A squad does not chat all at once.
             if (moment.Rank <= 1 && now < bot.Mates.QuietUntil) return false;
             var take = VoiceBank.Next(character, line);
             var sound = take.Ready();
             if (take.Bad) return false;
             Rest(bot, line, sound?.Length ?? 3);
-            if (moment.Rank == 4) bot.Silent = true;
-            Play(head, take, moment.Rank, bot, line);
+            if (moment.Rank == 5) bot.Silent = true;
+            Play(head, take, rank, bot, line);
             Spoken?.Invoke(bot.Body, take.Name);
             return true;
         }
@@ -187,7 +188,14 @@ namespace RetubedCoop
         }
 
         // Not recordings: the bot stops in the middle of his scream, and maybe hits somebody.
-        private const string Quiet = "!quiet", Impact = "!impact";
+        private const string Quiet = "!quiet", Impact = "!impact", Thwack = "!thwack";
+
+        // Host: his fist or his body met somebody. Everybody hears it.
+        internal static void Struck(RaidBots.Bot bot, Vector3 at)
+        {
+            HeavySteps.Thwack(at);
+            if (bot.Body) Spoken?.Invoke(bot.Body, Thwack);
+        }
 
         // Host: his scream is over at once, for everybody.
         internal static void Hush(RaidBots.Bot bot, Vector3? hit = null)
@@ -231,6 +239,7 @@ namespace RetubedCoop
         // Guest: the host's bot plays this one.
         internal static void Hear(Transform head, string name)
         {
+            if (name == Thwack) { if (head) HeavySteps.Thwack(head.position); return; }
             if (name == Quiet || name == Impact)
             {
                 Cut(head);

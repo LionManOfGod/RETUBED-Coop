@@ -57,7 +57,8 @@ namespace RetubedCoop
             if (!Knows || now < tellAt) return false;
             if (up.Any(m => m.Body.brain.HasMainThreat)) { searchAt = -99; return Fight(up, now); }
             // Wardens stay on the trail of a player. Whoever flees with the loot does not look back.
-            if (swept || leaving || quarry != null) return false;
+            // An alarm is worth more than somebody they lost.
+            if (swept || leaving || quarry != null || Summoned) return false;
             if (searchAt < 0) { searchAt = now; planAt = 0; Sweeps++; Debug.Log($"[Bots] {They} lost sight of somebody and search."); }
             if (now > searchAt + Searches)
             {

@@ -17,6 +17,15 @@ namespace RetubedCoop
             Environment.GetEnvironmentVariable("RETUBED_COOP_SESSION") == null || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SQUADS") == "1";
 
         private IEnumerable<RaidBots> AllBots => campaign?.Raid == null ? RunSquads.Bots : campaign.Raid.Bots.Concat(RunSquads.Bots);
+        // Host, or whoever plays alone: a locked door was forced.
+        private void Forced(Door door)
+        {
+            var raid = campaign?.Raid;
+            var eyes = session != null ? RaidEyes().ToList() : new List<Vector3> { Singleton<Player>.I.Head.position };
+            Func<RaidBots.Kind, Vector3, RaidBots> send = raid != null ? raid.Send : squadsSpawned && !squadsOff && RunSquads.On.Value ? (kind, start) => RunSquads.Send(kind, start, session == null) : (Func<RaidBots.Kind, Vector3, RaidBots>)null;
+            BreakIn.Ring(door, AllBots.ToList(), eyes, send);
+        }
+
         // Outside a raid all players are one squad.
         private int SquadNumber(ulong id) => session?.Raid == true ? session.SquadOf(id) : 1;
 
@@ -53,6 +62,7 @@ namespace RetubedCoop
                     BotVoice.Spoken = session != null ? SoundRelay.Speak : (Action<Sosig, string>)null;
                     RaidBots.Preys = session != null ? RaidPreys : (Func<IEnumerable<RaidBots.Prey>>)PreyAlone;
                     RaidBots.Share = item => { if (item && session != null) shared?.Register(item, true); };
+                    RaidBots.InHand = item => session != null && shared != null && shared.CurrentHolder(item, clock.ElapsedMilliseconds) != 0;
                 }
                 if (session != null ? !session.Playing || !player || shared == null : facility.State != Facility.GameState.Playing || !Singleton<Player>.I) return;
                 if (!guest || session == null)
@@ -94,6 +104,7 @@ namespace RetubedCoop
             if (!squadsBound) return;
             squadsBound = false;
             RaidBots.Share = null;
+            RaidBots.InHand = null;
             RaidBots.Preys = null;
             BotVoice.Spoken = null;
             BotVoice.Stop();

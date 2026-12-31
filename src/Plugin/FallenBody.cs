@@ -47,6 +47,9 @@ namespace RetubedCoop
         internal long NextSend;
         internal readonly TrackedPose[] Links = new TrackedPose[4];
         internal static int Thuds;
+        private const float Drag = 25;
+        private bool slides;
+        private int ground;
         internal static float Fastest;
 
         internal bool Alive => root;
@@ -54,6 +57,7 @@ namespace RetubedCoop
         // Host: a body that falls from where its player stood, with their speed and the blow that felled them.
         internal FallenBody(TrackedPose head, int ground, Vector3 speed) : this(true)
         {
+            this.ground = ground;
             var yaw = Quaternion.Euler(0, new Quaternion(head.Qx,head.Qy,head.Qz,head.Qw).eulerAngles.y, 0);
             var origin = new Vector3(head.X,head.Y,head.Z);
             float height = Physics.Raycast(origin, Vector3.down, out var floor, 2.2f, ground, QueryTriggerInteraction.Ignore)
@@ -61,6 +65,7 @@ namespace RetubedCoop
             // Somebody who crouched starts bent forward, clear of the floor.
             var tilt = yaw * Quaternion.Euler(Mathf.Acos(Mathf.Clamp01((height-.3f)/1.2f))*Mathf.Rad2Deg,0,0);
             Set(i => (origin - Vector3.up*.12f - tilt*Vector3.up*(.4f*(3-i)), tilt));
+            for (int i = 0; i < 4; i++) stood[i] = (origin - Vector3.up*.12f - tilt*Vector3.up*(.4f*(3-i)), tilt);
             for (int i = 0; i < 4; i++)
             {
                 parts[i].linearVelocity = speed;
@@ -108,7 +113,7 @@ namespace RetubedCoop
                 body.angularDamping = weight.angularDamping;
                 body.maxAngularVelocity = weight.maxAngularVelocity;
                 body.isKinematic = !host;
-                if (host) body.collisionDetectionMode = CollisionDetectionMode.Continuous;
+                if (host) body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 if (i == 0 || !host) continue;
                 var joint = part.AddComponent<ConfigurableJoint>();
                 joint.connectedBody = parts[i - 1];
@@ -209,8 +214,37 @@ namespace RetubedCoop
         // The blow that fells somebody moves all of them, and the part it hit more.
         internal void Fell(Vector3 at, Vector3 impulse)
         {
-            foreach (var part in parts) part.AddForce(impulse * (.6f / Mass.Sum()), ForceMode.VelocityChange);
-            Push(at, impulse * .4f);
+            // A little upward, or the floor would hold them at once.
+            foreach (var part in parts) part.AddForce((impulse + Vector3.up * (impulse.magnitude * .2f)) * (.75f / Mass.Sum()), ForceMode.VelocityChange);
+            Push(at, impulse * .25f);
+        }
+
+        // All of them as fast as they were thrown, tumbling over backward.
+        internal void Launch(Vector3 speed)
+        {
+            var over = Vector3.Cross(Vector3.up, speed).normalized * 5;
+            var middle = Middle;
+            slides = true;
+            foreach (var part in parts)
+            {
+                part.linearVelocity = speed + Vector3.Cross(over, part.position - middle);
+                part.angularVelocity = over;
+            }
+        }
+
+        // Nobody could help somebody who lies in a pit. Back to where they stood.
+        private readonly (Vector3 At, Quaternion Turn)[] stood = new (Vector3, Quaternion)[4];
+        internal bool OutOfReach(int ground)
+        {
+            if (!host || !root || Middle.y > stood[0].At.y - 6 || Physics.Raycast(Middle, Vector3.down, 40, ground, QueryTriggerInteraction.Ignore)) return false;
+            for (int i = 0; i < 4; i++)
+            {
+                parts[i].transform.SetPositionAndRotation(stood[i].At, stood[i].Turn);
+                parts[i].position = stood[i].At;
+                parts[i].rotation = stood[i].Turn;
+                parts[i].linearVelocity = parts[i].angularVelocity = Vector3.zero;
+            }
+            return true;
         }
 
         internal Vector3 Middle => (parts[1].position + parts[2].position) * .5f;
@@ -234,6 +268,14 @@ namespace RetubedCoop
             }
             float step = Time.fixedDeltaTime;
             bool any = Held > 0;
+            // Their clothes would let a thrown body slide on for fifty meters. Whatever touches the floor drags.
+            if (slides && !any)
+                foreach (var part in parts)
+                {
+                    var flat = Vector3.ProjectOnPlane(part.linearVelocity, Vector3.up);
+                    if (flat.sqrMagnitude < .01f || !Physics.Raycast(part.position, Vector3.down, .45f, ground, QueryTriggerInteraction.Ignore)) continue;
+                    part.linearVelocity -= Vector3.ClampMagnitude(flat, Drag * step);
+                }
             for (int i = 0; i < 4; i++) parts[i].mass = any ? heldMass : Mass[i];
             foreach (var grip in grips.Values)
             {
