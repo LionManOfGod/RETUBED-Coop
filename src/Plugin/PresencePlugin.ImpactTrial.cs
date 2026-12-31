@@ -292,8 +292,11 @@ namespace RetubedCoop
             int slams = RaidBots.Slams, spins = RaidBots.SpinHits, thrownAway = RaidBots.SlamHits;
             float mine = local.Health, theirs = target.Member.Health;
             brute.Fury.Dropped = true;
+            float whole = Apart(brute.Body), worst = 0;
             squadHere.TrialReturn(brute);
-            yield return Until(() => RaidBots.Slams > slams, "he does not slam", 8);
+            yield return Until(() => { worst = Mathf.Max(worst, Apart(brute.Body)); return RaidBots.Slams > slams; }, "he does not slam", 8);
+            RaidNeed(worst < whole + .25f, $"he came apart in the air, {worst:F2} m, before {whole:F2}");
+            RaidPass($"he stayed in one piece in the air, {worst:F2} m, before {whole:F2}");
             impactHides = true;
             yield return Rest(.5f);
             float lostHere = mine - local.Health, lostThere = theirs - target.Member.Health;
@@ -303,6 +306,18 @@ namespace RetubedCoop
             Tell("slammed");
             yield return Await("guest", "end", 60);
             impactQuiet = false;
+        }
+
+        // The widest gap between two parts of him, or between him and what he wears.
+        private static float Apart(Sosig who)
+        {
+            var links = who.body.links;
+            float far = 0;
+            for (int i = 1; i < links.Length; i++) far = Mathf.Max(far, (links[i].transform.position - links[i - 1].transform.position).magnitude);
+            foreach (var worn in who.body.wearing)
+                foreach (var fixedOn in worn && worn.hardAttaches != null ? worn.hardAttaches : new SosigWearable.HardAttach[0])
+                    if (fixedOn.attachObject && fixedOn.attachObject.activeInHierarchy) far = Mathf.Max(far, links.Min(l => (l.transform.position - fixedOn.attachObject.transform.position).magnitude));
+            return far;
         }
 
         private IEnumerator ImpactGuest(ulong host)
@@ -367,20 +382,24 @@ namespace RetubedCoop
             Stand(from + way * 3, way);
             yield return Rest(1);
             int thrownBefore = Thrown;
-            float high = 0;
+            float high = 0, gap = 0;
             Tell("waits");
             yield return Await("host", "brute", 40);
             ulong id = ulong.Parse(Said("host", "brute"));
             for (float until = Time.realtimeSinceStartup + 40; !Told("host", "slammed");)
             {
                 RaidNeed(Time.realtimeSinceStartup < until, "the slam never came");
-                if (enemies.LimbOf(id, 1) is { } limb && limb) high = Mathf.Max(high, limb.position.y - from.y);
+                if (enemies.LimbOf(id, 1) is { } limb && limb) {
+                    high = Mathf.Max(high, limb.position.y - from.y);
+                    for (int i = 1; i < 4; i++) if (enemies.LimbOf(id, i) is { } a && a && enemies.LimbOf(id, i - 1) is { } b && b) gap = Mathf.Max(gap, (a.position - b.position).magnitude);
+                }
                 yield return null;
             }
             yield return Rest(.5f);
             RaidNeed(high > 1.7f, $"saw him only {high:F1} m up");
             RaidNeed(Thrown > thrownBefore, "was not thrown");
-            RaidPass($"saw him come out of the abyss, {high:F1} m up, and was thrown");
+            RaidNeed(gap < .8f, $"saw him come apart, {gap:F2} m");
+            RaidPass($"saw him come out of the abyss in one piece ({gap:F2} m), {high:F1} m up, and was thrown");
         }
     }
 }

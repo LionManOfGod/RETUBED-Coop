@@ -147,7 +147,8 @@ namespace RetubedCoop
             rage.Struck.Clear();
             rage.Held.Clear();
             foreach (var part in bot.Body.body.links)
-                if (part && part.rigidbody) { rage.Held.Add((part.rigidbody, part.rigidbody.isKinematic)); part.rigidbody.isKinematic = true; }
+                // Several parts, his helmet and his pack can share one rigidbody.
+                if (part && part.rigidbody && rage.Held.All(h => h.Item1 != part.rigidbody)) { rage.Held.Add((part.rigidbody, part.rigidbody.isKinematic)); part.rigidbody.isKinematic = true; }
             Rises++;
             BotVoice.Hush(bot);
             Debug.Log($"[Bots] The Berserker comes back out of the abyss, {high:F1} m above the edge, open={open}.");
@@ -195,17 +196,26 @@ namespace RetubedCoop
         private static bool Clear(Vector3 from, Vector3 to) =>
             !Physics.RaycastAll(from, to - from, (to - from).magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(Solid);
 
+        // Moves each rigidbody as a whole, so that everything fixed to it stays where it belongs.
+        private static readonly System.Collections.Generic.List<Rigidbody> moved = new System.Collections.Generic.List<Rigidbody>();
         private static void Put(Bot bot, Vector3 at, Quaternion turn)
         {
             var links = bot.Body.body.links;
+            moved.Clear();
             for (int i = 0; i < links.Length && i < bot.Fury.Pose.Length; i++)
             {
                 if (!links[i] || !links[i].rigidbody || links[i].IsJointSevered && i < 2) continue;
                 var spot = at + turn * bot.Fury.Pose[i].Item1;
                 var facing = turn * bot.Fury.Pose[i].Item2;
-                links[i].transform.SetPositionAndRotation(spot, facing);
-                links[i].rigidbody.position = spot;
-                links[i].rigidbody.rotation = facing;
+                var whole = links[i].rigidbody;
+                if (moved.Contains(whole)) continue;
+                moved.Add(whole);
+                var root = whole.transform;
+                facing *= Quaternion.Inverse(Quaternion.Inverse(root.rotation) * links[i].transform.rotation);
+                spot -= facing * (Quaternion.Inverse(root.rotation) * (links[i].transform.position - root.position));
+                root.SetPositionAndRotation(spot, facing);
+                whole.position = spot;
+                whole.rotation = facing;
             }
         }
 

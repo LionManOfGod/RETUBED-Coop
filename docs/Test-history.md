@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.54.1, protocol 108.1 (2026-12-30)
+
+- Pictures of the Berserker coming out of the abyss showed his helmet, pack and body apart from each other. Each part was moved by itself, though several share one rigidbody. Now each rigidbody moves as a whole. New pictures, headset at 1.83 m, show him in one piece from the rise to the slam.
+- `-Raid impact -Squad Stalker`, two desktop games, headset at 1.83 m: the widest gap between his parts and gear was 0.49 m in the air on the host, 0.40 m standing, and the guest saw 0.40 m between his parts. The spin took 20 health and threw the guest. The rest of the run passed too.
+- Not tried: real headsets and two houses.
+
 ## 0.54.0, protocol 108.1 (2026-12-30)
 
 - `-Raid impact -Squad Stalker`, two desktop games, headset at 1.83 m: both squads that were awake, idle and could walk there went to gunshots, in earlier runs three of three. Four of five squads were measurably nearer to an alarm after 25 seconds, and the fifth had walked 32 m but stood where no way could be measured. In the run before it was five of five.
