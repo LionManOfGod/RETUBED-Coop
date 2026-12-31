@@ -12,7 +12,7 @@ namespace RetubedCoop
     internal sealed partial class RaidBots
     {
         internal const float SpinDamage = 20, SpinThrows = 22, SlamThrows = 24, SlamReach = 4.5f, SpinReach = 1.7f;
-        private const float Cliff = 6, RiseTime = 1.4f, SlamTime = .4f, Spins = 2.5f;
+        private const float Cliff = 6, RiseTime = 1.4f, AimTime = 2, SlamTime = .4f, Spins = 2.5f;
         internal static int Tumbles, Rises, Slams, SlamHits, SpinHits;
         private static Harmony pits;
 
@@ -99,6 +99,7 @@ namespace RetubedCoop
             if (rage.State == Rage.Rise) { Climbs(bot, now); return true; }
             var core = body.CoreLink.transform.position;
             // The pit may still report him when he has just landed.
+            if (now < rage.SlamAt + .7f) Stays(body);
             if (now < rage.SlamAt + .5f) { if (rage.Safe is { } landed && core.y > landed.y - 2) rage.Dropped = false; return false; }
             var legs = bot.Body.brain.Locomotor.nav;
             if (body.FullyInControl && !rage.Dives && legs && legs.enabled && legs.isOnNavMesh)
@@ -144,6 +145,7 @@ namespace RetubedCoop
             rage.Via = shaft + Vector3.up * high;
             rage.To = safe;
             rage.Slams = false;
+            rage.AimAt = -1;
             rage.Struck.Clear();
             rage.Held.Clear();
             foreach (var part in bot.Body.body.links)
@@ -160,21 +162,29 @@ namespace RetubedCoop
             var body = bot.Body.body;
             float since = now - rage.RoseAt;
             var top = rage.Via ?? rage.Safe.Value;
-            if (since >= RiseTime && !rage.Slams)
+            // At the top he picks the spot where somebody stands and stays up there for two seconds. Whoever keeps moving gets away.
+            if (since >= RiseTime && rage.AimAt < 0)
             {
-                // Where they are now. Whoever keeps moving gets away.
-                rage.Slams = true;
                 foreach (var prey in (Preys?.Invoke() ?? Enumerable.Empty<Prey>()).OrderBy(p => (p.Eye - top).sqrMagnitude).Take(4))
                 {
                     // Over the edge first, so what stands around the pit does not save them.
                     var over = new Vector3(rage.Safe.Value.x, top.y, rage.Safe.Value.z);
-                    if ((prey.Eye - top).magnitude > 16 || !(Floor(prey.Eye + Vector3.down * 1.5f, 2) is { } below) || !Clear(top, prey.Eye) && !Clear(over, prey.Eye)) continue;
+                    if ((prey.Eye - top).magnitude > 20 || !(Floor(prey.Eye + Vector3.down * 1.5f, 2) is { } below) || !Clear(top, prey.Eye) && !Clear(over, prey.Eye)) continue;
                     rage.To = below;
+                    rage.AimAt = now;
                     break;
                 }
-                Debug.Log($"[Bots] The Berserker dives {(rage.To - top).magnitude:F1} m {(rage.To == rage.Safe.Value ? "to the edge, he sees nobody" : "at somebody")}.");
+                // Nobody for two seconds: back to the edge.
+                if (rage.AimAt < 0 && since >= RiseTime + AimTime) rage.AimAt = now - AimTime;
+                if (rage.AimAt >= 0) Debug.Log($"[Bots] The Berserker aims {(rage.To == rage.Safe.Value ? "at the edge, he sees nobody" : "at the spot where somebody stands")}, {(rage.To - top).magnitude:F1} m away.");
             }
-            float up = Mathf.Clamp01(since / RiseTime), down = Mathf.Clamp01((since - RiseTime) / SlamTime);
+            if (rage.AimAt >= 0 && now >= rage.AimAt + AimTime && !rage.Slams)
+            {
+                rage.Slams = true;
+                rage.DiveAt = now;
+                Debug.Log($"[Bots] The Berserker dives {(rage.To - top).magnitude:F1} m.");
+            }
+            float up = Mathf.Clamp01(since / RiseTime), down = rage.Slams ? Mathf.Clamp01((now - rage.DiveAt) / Mathf.Max(SlamTime, (rage.To - top).magnitude / 30)) : 0;
             var at = rage.Slams ? Vector3.Lerp(top, rage.To + Vector3.up * .5f, down * down) : Vector3.Lerp(rage.From, top, 1 - (1 - up) * (1 - up));
             // Flat on his front, like a propeller. The middle of his body is the hub.
             var turn = Quaternion.Euler(0, since * Spins * 360, 0) * Quaternion.Euler(90, 0, 0);
@@ -233,12 +243,13 @@ namespace RetubedCoop
             rage.Dropped = false;
             rage.SlamAt = now;
             rage.Safe = at;
-            // On his feet again, and the game's own legs take over.
-            Put(bot, at, bot.Body.transform.rotation);
+            // Flat on the floor like he came down, and he stays there until he has recovered.
             Release(bot);
             bot.Body.transform.position = at;
-            recoverAt(body) = 0;
-            body.RecoverFromBallistic();
+            body.GoBallistic(Daze);
+            lies(body) = Daze;
+            foreach (var part in body.links)
+                if (part && part.rigidbody && !part.rigidbody.isKinematic) { part.rigidbody.velocity = Vector3.up * 1.5f; part.rigidbody.angularVelocity = Vector3.zero; }
             Slams++;
             BotVoice.Hush(bot, at + Vector3.up * .5f);
             BotVoice.Struck(bot, at + Vector3.up * .5f);
@@ -252,7 +263,19 @@ namespace RetubedCoop
                 Fling(bot, prey, at, SlamThrows, 0);
             }
             rage.State = Rage.Breathe;
-            Rest(bot, now, 1, $"he slammed down, hits so far {SlamHits}");
+            BotVoice.Say(bot, "stunned");
+            Rest(bot, now, Daze, $"he slammed down, hits so far {SlamHits}");
+        }
+
+        // He lies where he came down. What he touches there, or the speed he had, would send him sliding for meters.
+        private static void Stays(SosigBody body)
+        {
+            foreach (var part in body.links)
+                if (part && part.rigidbody && !part.rigidbody.isKinematic)
+                {
+                    var speed = part.rigidbody.velocity;
+                    part.rigidbody.velocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(speed, Vector3.up), .5f) + Vector3.up * Mathf.Clamp(speed.y, -6, 1.5f);
+                }
         }
 
         private static void Fling(Bot bot, Prey prey, Vector3 from, float speed, float damage)
@@ -262,8 +285,6 @@ namespace RetubedCoop
             BotVoice.Struck(bot, prey.Eye + Vector3.down * .4f);
             Beat?.Invoke(prey.Id, bot.Body, prey.Eye + Vector3.down * .4f - way * .15f, way * speed + Vector3.up * 6, damage);
         }
-
-        private static readonly AccessTools.FieldRef<SosigBody, float> recoverAt = AccessTools.FieldRefAccess<SosigBody, float>("ballisticRecoveryAttemptTick");
 
         internal void TrialReturn(Bot bot) => Return(bot, bot.Fury.Safe.Value, bot.Body.body.CoreLink.transform.position, Time.timeSinceLevelLoad);
 

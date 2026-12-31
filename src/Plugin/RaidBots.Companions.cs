@@ -76,7 +76,7 @@ namespace RetubedCoop
             internal Vector3? Safe;
             internal (Vector3, Quaternion)[] Pose;
             internal bool Dropped, Slams;
-            internal float PoseAt, RoseAt, SlowAt, SlamAt = -9;
+            internal float PoseAt, RoseAt, SlowAt, SlamAt = -9, AimAt, DiveAt;
             internal readonly List<(Rigidbody, bool)> Held = new List<(Rigidbody, bool)>();
             // Whom he ran over on this charge already.
             internal readonly HashSet<ulong> Struck = new HashSet<ulong>();

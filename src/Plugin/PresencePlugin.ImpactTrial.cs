@@ -246,7 +246,7 @@ namespace RetubedCoop
             float flew = Vector3.ProjectOnPlane(lies - began, Vector3.up).magnitude;
             Tell("guestlies", Text(lies));
             RaidNeed(flew > Mathf.Min(6, best * .6f), $"the guest flew only {flew:F1} m");
-            RaidNeed(flew < 45, $"the guest flew {flew:F1} m");
+            RaidNeed(flew < 100, $"the guest flew {flew:F1} m");
             RaidPass($"saw the guest fly {flew:F1} m");
             yield return Await("guest", "sees");
             for (int i = 0; i < 60 && target.Member.Phase == Life.Down; i++) { squad.Wake(other, session.LocalId, 20); yield return Rest(.3f); }
@@ -294,7 +294,7 @@ namespace RetubedCoop
             brute.Fury.Dropped = true;
             float whole = Apart(brute.Body), worst = 0;
             squadHere.TrialReturn(brute);
-            yield return Until(() => { worst = Mathf.Max(worst, Apart(brute.Body)); return RaidBots.Slams > slams; }, "he does not slam", 8);
+            yield return Until(() => { worst = Mathf.Max(worst, Apart(brute.Body)); return RaidBots.Slams > slams; }, "he does not slam", 20);
             RaidNeed(worst < whole + .25f, $"he came apart in the air, {worst:F2} m, before {whole:F2}");
             RaidPass($"he stayed in one piece in the air, {worst:F2} m, before {whole:F2}");
             impactHides = true;

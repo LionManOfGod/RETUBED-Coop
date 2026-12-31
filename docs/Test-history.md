@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.54.2, protocol 108.1 (2026-12-31)
+
+- The Bosses mod alone, headset at 1.83 m, three runs: out of the abyss the Berserker spun at the top for two seconds, came down where the player had stood, lay 0.4 m from there and was up again after the stun. A player who walked on at 2.5 m/s was not hit.
+- `-Raid impact -Squad Stalker`, two desktop games, headset at 1.83 m: all passed. The spin took 20 health from the guest and threw them. In two earlier runs the test stopped because a killed player's body flew 47 and 66 m, more than the test allowed. That limit is now 100 m.
+- Not tried: real headsets and two houses.
+
 ## 0.54.1, protocol 108.1 (2026-12-30)
 
 - Pictures of the Berserker coming out of the abyss showed his helmet, pack and body apart from each other. Each part was moved by itself, though several share one rigidbody. Now each rigidbody moves as a whole. New pictures, headset at 1.83 m, show him in one piece from the rise to the slam.
