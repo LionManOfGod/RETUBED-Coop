@@ -177,7 +177,7 @@ namespace RetubedCoop
         private static bool Sees(Vector3 from, Vector3 to)
         {
             foreach (var hit in Physics.RaycastAll(from, to - from, (to - from).magnitude, ~0, QueryTriggerInteraction.Ignore))
-                if (hit.distance > .35f && (hit.point - to).sqrMagnitude > .35f * .35f && (!hit.rigidbody || hit.collider.GetComponentInParent<Door>()) && !hit.collider.GetComponentInParent<Sosig>() && !hit.collider.GetComponentInParent<Player>()) return false;
+                if (hit.distance > .35f && !DoorSmash.Clear(hit.collider) && (hit.point - to).sqrMagnitude > .35f * .35f && (!hit.rigidbody || hit.collider.GetComponentInParent<Door>()) && !hit.collider.GetComponentInParent<Sosig>() && !hit.collider.GetComponentInParent<Player>()) return false;
             return true;
         }
 

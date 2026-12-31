@@ -32,7 +32,7 @@ namespace RetubedCoop
         internal bool BeingGround(ulong id) => ground.TryGetValue(id, out float until) && Time.realtimeSinceStartup < until;
 
         // What is answered everywhere. The Hub's desk adds to it.
-        internal static byte[] Answers(PoseSession session, ulong from, byte[] data) => Reclaims.Answer(session, from, data) ?? walker?.HearGrind(session, from, data);
+        internal static byte[] Answers(PoseSession session, ulong from, byte[] data) => DoorPieces.Hear(session, from, data) ?? Reclaims.Answer(session, from, data) ?? walker?.HearGrind(session, from, data);
 
         private byte[] HearGrind(PoseSession from, ulong who, byte[] data)
         {

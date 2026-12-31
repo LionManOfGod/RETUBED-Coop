@@ -18,6 +18,7 @@ namespace RetubedCoop
 
         private IEnumerable<RaidBots> AllBots => campaign?.Raid == null ? RunSquads.Bots : campaign.Raid.Bots.Concat(RunSquads.Bots);
         // Host, or whoever plays alone: a locked door was forced.
+        internal static void DoorForced(Door door) { if (walker) walker.Forced(door); }
         private void Forced(Door door)
         {
             var raid = campaign?.Raid;

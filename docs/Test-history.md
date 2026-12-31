@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.55.0, protocol 108.1 (2026-12-31)
+
+- `-Raid doors`, two desktop games, headset at 1.83 m: all passed. 126 wings break in pieces and have handles. A 9 mm round stays in the metal and four break a piece, a 5.56 round comes out with about 600 J. Both PCs miss the same pieces. A guest who heard nothing at first catches up. A door slid by hand stays ajar on both PCs, one player alone cannot pull a locked door open, two can, and the alarm calls the bosses. Both players ran through a door at 7 m/s, and at 5.5 m/s it held.
+- That trial found that a handle copied from a ladder brings the ladder's 3.6 m solid rail along. The button rubbed on it and the door did not close.
+- `-Raid impact -Squad Stalker`, headset at 1.83 m: passed. Thrown bodies flew 13 to 23 m and lay inside the rooms, in the same place on both PCs. The wall guard was never needed in these runs, so nobody has seen it catch a body.
+- The trials run at a capped frame rate, so they do not show what the clear glass costs. Not tried: real headsets, two houses, a guest with an older version, how the siren sounds.
+
 ## 0.54.3, protocol 108.1 (2026-12-31)
 
 - `-Raid impact -Squad Stalker`, two desktop games, headset at 1.83 m: all passed. The Berserker's slam showed the game's own small explosion, enlarged, on both PCs. It has nothing in it that hurts or alarms anybody.

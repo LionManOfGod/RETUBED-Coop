@@ -44,7 +44,8 @@ namespace RetubedCoop
             float tall = player.Head.position.y - player.transform.position.y;
             RaidNeed(Mathf.Abs(tall - 1.83f) < .08f, $"the headset is {tall:F2} m up");
             RaidPass($"entered the raid, headset {tall:F2} m up");
-            if (guest) yield return ImpactGuest(Other("host")); else yield return ImpactHost(Other("guest"));
+            if (raidTrial == "doors") yield return DoorRun();
+            else if (guest) yield return ImpactGuest(Other("host")); else yield return ImpactHost(Other("guest"));
             Tell("end");
             foreach (string role in impactRoles) yield return Await(role, "end", 60);
             yield return Rest(guest ? 1 : 4);
@@ -247,6 +248,7 @@ namespace RetubedCoop
             Tell("guestlies", Text(lies));
             RaidNeed(flew > Mathf.Min(6, best * .6f), $"the guest flew only {flew:F1} m");
             RaidNeed(flew < 100, $"the guest flew {flew:F1} m");
+            RaidNeed(NavMesh.SamplePosition(lies, out _, 3, NavMesh.AllAreas), $"the guest lies outside the rooms, at {lies}");
             RaidPass($"saw the guest fly {flew:F1} m");
             yield return Await("guest", "sees");
             for (int i = 0; i < 60 && target.Member.Phase == Life.Down; i++) { squad.Wake(other, session.LocalId, 20); yield return Rest(.3f); }
@@ -294,7 +296,17 @@ namespace RetubedCoop
             brute.Fury.Dropped = true;
             float whole = Apart(brute.Body), worst = 0;
             squadHere.TrialReturn(brute);
-            yield return Until(() => { worst = Mathf.Max(worst, Apart(brute.Body)); return RaidBots.Slams > slams; }, "he does not slam", 20);
+            float floor = 0;
+            string when = "";
+            yield return Until(() =>
+            {
+                float far = Apart(brute.Body);
+                // On the floor he crumples like any body.
+                if (RaidBots.Slams > slams) { floor = far; return true; }
+                if (far > worst) { worst = far; when = $"{brute.Fury.State} at {brute.Body.body.CoreLink.transform.position}"; }
+                return false;
+            }, "he does not slam", 20);
+            Debug.Log($"[Trio] In the air his parts are {worst:F2} m apart at most ({when}), {floor:F2} m as he hits the floor. Walls held {BodyWalls.Caught} bodies.");
             RaidNeed(worst < whole + .25f, $"he came apart in the air, {worst:F2} m, before {whole:F2}");
             RaidPass($"he stayed in one piece in the air, {worst:F2} m, before {whole:F2}");
             impactHides = true;

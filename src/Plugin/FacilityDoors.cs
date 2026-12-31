@@ -69,6 +69,7 @@ namespace RetubedCoop
             add(x); add(y); add(z); add(turn);
         }
 
+        internal DoorPieces Pieces { get; private set; }
         internal int Count => entries.Length;
         internal Door At(int index) => entries[index].Door;
         public FacilityDoors(Action<int> add)
@@ -138,7 +139,8 @@ namespace RetubedCoop
                 AddTrialControl();
             active = this;
             DoorSmash.Spared = RaidMode.Alarmed;
-            DoorDamage.Start(!isGuest && (network.Raid || LevelExtras.Doors.Value));
+            DoorDamage.Start(false);
+            Pieces = new DoorPieces(entries.Select(e => e.Door).ToArray(), network, isGuest, !isGuest && (network.Raid || LevelExtras.Doors.Value), PresencePlugin.DoorForced);
             FindCaptive();
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
@@ -276,18 +278,17 @@ namespace RetubedCoop
         {
             now = time;
             if (session == null) return;
+            Pieces?.Tick(time);
             if (guest && confirmed != 0) CaptiveState();
             if (!guest && now >= nextSend)
             {
                 nextSend = now + 100;
                 Hush.Tick();
                 GrenadeSense.Tick();
-                foreach (var entry in entries) if (entry.Door) DoorDamage.Watch(entry.Door);
-                DoorDamage.Tick();
                 for (int i = 0; i < entries.Length; i++)
                 {
                     var door = entries[i].Door;
-                    if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0) | (Hush.Is(door) ? 4 : 0) | (DoorSmash.Is(door) ? DoorSmash.Along(door) ? 24 : 8 : 0));
+                    if (door) flags[i] = (byte)((door.IsNotOpen ? 0 : 1) | (door.IsLocked ? 2 : 0) | (Hush.Is(door) ? 4 : 0) | (DoorSmash.Is(door) && !DoorPieces.Passable(door) ? DoorSmash.Along(door) ? 24 : 8 : 0));
                 }
                 session.PublishDoors(flags, CaptureLocks(), CaptiveState());
                 PublishReaders();
@@ -406,7 +407,7 @@ namespace RetubedCoop
             if (secondButton) Object.Destroy(secondButton.gameObject);
             // Nobody came in, but parts of it may be there already.
             if (session == null) { patch.UnpatchSelf(); return; }
-            DoorDamage.Start(false);
+            Pieces?.Dispose();
             session.DoorPressed -= Handle;
             session.DoorsReceived -= Apply;
             if (active == this) active = null;

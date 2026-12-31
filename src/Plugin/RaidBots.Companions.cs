@@ -549,6 +549,7 @@ namespace RetubedCoop
                 var at = links[1].transform.position;
                 foreach (var part in links) if (part && part.rigidbody && !part.rigidbody.isKinematic) part.rigidbody.AddForce(push, ForceMode.VelocityChange);
                 other.body.GoBallistic(1.2f);
+                BodyWalls.Watch(other.gameObject, links.Where(l => l && !l.IsJointSevered).Select(l => l.rigidbody), links[1].rigidbody, 5);
                 BotVoice.Struck(bot, at);
                 Debug.Log($"[Bots] The Berserker {(flies ? "flies" : "runs")} into {other.name}.");
                 other.body.DepleteMustard(flies ? FlyDamage : RamDamage, new Footlong.Damage.DamageSummary { amount = flies ? FlyDamage : RamDamage, position = at, direction = push, normal = -way, source = bot.Body.GetDamageSource() });

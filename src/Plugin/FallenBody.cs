@@ -130,6 +130,7 @@ namespace RetubedCoop
                 if (((ExternalReference<HeldObjectMassDef>)AccessTools.Field(typeof(Throwable), "massWhenHeld").GetValue(throwable)).TryGetAsset(out var def) && def.Mass > 0) heldMass = def.Mass;
             }
             root.SetActive(true);
+            if (host) BodyWalls.Watch(root, parts, parts[2], float.PositiveInfinity);
             Debug.Log($"[Fall] A body with an enemy's parts, eager={eagerness} held={heldMass}.");
         }
 
@@ -152,6 +153,7 @@ namespace RetubedCoop
                 parts[i].rotation = turn;
                 last[i] = at;
             }
+            if (root.TryGetComponent<BodyWalls>(out var walls)) walls.Moved();
         }
 
         private void Read()
@@ -244,6 +246,7 @@ namespace RetubedCoop
                 parts[i].rotation = stood[i].Turn;
                 parts[i].linearVelocity = parts[i].angularVelocity = Vector3.zero;
             }
+            if (root.TryGetComponent<BodyWalls>(out var walls)) walls.Moved();
             return true;
         }
 

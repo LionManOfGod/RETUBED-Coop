@@ -136,11 +136,11 @@ When two versions cannot, the room list says so, and both PCs need the newest on
 corner of the multiplayer screen. Hosts before 0.49.4 do not send theirs.
 **On 0.29.0 to 0.30.1?** Those versions cannot update themselves. Download the newest zip and install it in the launcher
 once. After that, updates work again.
-Version 0.54.3 uses network protocol 108.
+Version 0.55.0 uses network protocol 108.
 
 ## Playing together
 
-These came with versions 0.8.0 to 0.54.3. They still need checking on two headset PCs.
+These came with versions 0.8.0 to 0.55.0. They still need checking on two headset PCs.
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
@@ -350,7 +350,7 @@ still inside takes over: after a loading screen everybody inside goes on at the 
   aims well, and Breaker 3 is hard to stop.
   Breaker 1 drops a live grenade when he dies, Breaker 2 throws grenades and Breaker 3 has a big gun in each hand.
   Point a gun at one and he may jump aside. The Berserker does it now and then and never in a charge, and the Sniper stands still while his laser is on you.
-  Every squad that is awake comes to look when it hears your shots, from up to 220 m, and less far for silenced guns. An alarm calls all of them, wherever they are. They cannot see through closed doors, and they never take a gun out of your hands, only out of holsters.
+  Every squad that is awake comes to look when it hears your shots, from up to 220 m, and less far for silenced guns. An alarm calls all of them, wherever they are. They see through the glass in a door but not through metal, and they never take a gun out of your hands, only out of holsters.
   Every enemy runs from a live grenade. All of them last like the Warehouse boss: 150 health, half damage from hits, and slow bleeding. A guard has 100.
   The Berserker has 300 health, and his armor on top.
   - *Timmies*: three or four in yellow shirts. They pull the trigger as fast as they can, with poor aim, and are easily scared. They get lost, and run to a friend when hurt, shooting wildly behind them.
@@ -361,6 +361,10 @@ still inside takes over: after a loading screen everybody inside goes on at the 
   - *Sniper*, with the Stalker: an M24 from far away. A red laser warns about a second before each shot.
   - *Stalker*: Searches the rooms until it sees somebody, and then knows for 30 seconds where they are. It tells the other two only while it sees them. Follows whoever is alone or badly hurt, out of sight, sneaking at 5 m/s, strikes from behind, and runs the moment you look at it, as fast as a player can (6.75 m/s), shooting back as it goes.
     Its steps and the doors it opens make no sound.
+- **Doors** — Metal and glass break in triangles where you hit them, and the pieces stay on the floor. Pistol rounds stay in the metal, rifle rounds go through and lose some force. Armored and locked doors take far more.
+  Grab the handle at the edge of a wing, on either side, and slide it. It stays where you let go, so you can open it a crack and peek. Without its button a door only moves by hand.
+  A door with a card or coin lock needs two players who pull at the same time, or enough bullets. Either way a siren goes off and every boss runs there. If two or fewer bosses are left, another squad comes.
+  Faster than 6 m/s you crash through an ordinary door. In normal levels the host can switch all this on with *Doors can be shot down*.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.
 - **Name tags** — Only players have them. Bots have none.

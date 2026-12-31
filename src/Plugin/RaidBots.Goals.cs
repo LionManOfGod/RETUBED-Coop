@@ -506,6 +506,7 @@ namespace RetubedCoop
 
         // The guns of guards and zombies make no sound for other ears.
         private static void Fired(Vector3 position, Object source) { if (source is SosigGun) Add(position, 85); }
+        internal static void Noise(Vector3 position, float reach) => Add(position, reach);
         private static void Blew(Vector3 position, Object source) => Add(position, 85);
 
         private static void Add(Vector3 position, float reach)

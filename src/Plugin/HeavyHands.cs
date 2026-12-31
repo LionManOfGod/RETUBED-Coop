@@ -87,6 +87,7 @@ namespace RetubedCoop
             if (speed * give * Share >= (hand ? HandFells : WeaponFells) && (fell == 0 || now - fell > Again || now < fell))
             {
                 body.GoBallistic(.9f);
+                BodyWalls.Watch(body.gameObject, parts, link.rigidbody, 4);
                 fell = now;
                 Felled++;
             }

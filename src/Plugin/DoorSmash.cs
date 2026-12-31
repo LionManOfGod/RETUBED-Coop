@@ -24,14 +24,19 @@ namespace RetubedCoop
         // Doors that nobody may break, whatever their lock says.
         internal static Func<Door, bool> Spared;
         internal static int Count => broken.Count;
+        // Where doors break piece by piece: lets a wing fly in lumps, and knows what is glass.
+        internal static Func<Door, Transform, Vector3, bool> Burst;
+        internal static Func<Collider, bool> Glass;
+        internal static Func<Door, bool> Lacking;
+        internal static bool Clear(Collider part) => Glass != null && Glass(part);
 
-        internal static bool Is(Door door) => door && broken.ContainsKey(door);
+        internal static bool Is(Door door) => door && (broken.ContainsKey(door) || Lacking != null && Lacking(door));
         internal static bool Along(Door door) => broken.TryGetValue(door, out bool along) && along;
 
         // Not what a card, coins or an alarm still keep shut. A lock that only works from one side does not count.
         internal static bool Breakable(Door door)
         {
-            if (!door || broken.ContainsKey(door) || Spared != null && Spared(door)) return false;
+            if (!door || Is(door) || Spared != null && Spared(door)) return false;
             if (!door.IsLocked) return true;
             int level = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
             if (oneWayOf != level)
@@ -87,7 +92,7 @@ namespace RetubedCoop
             // The panels as they stand now, before the game slides them away.
             var panels = Panels(door).ToList();
             foreach (var panel in panels)
-                try { Fly(panel, way); }
+                try { if (Burst == null || !Burst(door, panel, way)) Fly(panel, way); }
                 catch (Exception error) { Debug.LogWarning("[Doors] " + error.Message); }
             door.autoClose = false;
             door.SetOpenInstantly(true);

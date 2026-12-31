@@ -34,7 +34,7 @@ namespace RetubedCoop
             var way = to - from;
             int count = Physics.RaycastNonAlloc(from, way, hits, way.magnitude, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (hits[i].collider.GetComponentInParent<Door>() is { } door && door && !door.IsFullyOpen) return true;
+                if (!DoorSmash.Clear(hits[i].collider) && hits[i].collider.GetComponentInParent<Door>() is { } door && door && (!door.IsFullyOpen || DoorSmash.Is(door))) return true;
             return false;
         }
 
@@ -43,7 +43,7 @@ namespace RetubedCoop
             var way = to - from;
             int count = Physics.RaycastNonAlloc(from, way, hits, way.magnitude, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
-                if (hits[i].collider.GetComponentInParent<Door>() is { } door && door && !door.IsOpen && !(DoorDamage.On && DoorSmash.Breakable(door))) return true;
+                if (!DoorSmash.Clear(hits[i].collider) && hits[i].collider.GetComponentInParent<Door>() is { } door && door && !door.IsOpen && !((DoorDamage.On || DoorSmash.Burst != null) && DoorSmash.Breakable(door))) return true;
             return false;
         }
     }

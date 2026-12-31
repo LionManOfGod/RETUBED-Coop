@@ -31,7 +31,7 @@ namespace RetubedCoop
             if (raidTrial == "triohub") { UpdateTrioHubTrial(); return; }
             if (raidTrial == "trioraid") { UpdateTrioRaidTrial(now); return; }
             if (raidTrial == "againsthost") { UpdateAgainstRaidTrial(now); return; }
-            if (raidTrial == "impact") { UpdateImpactTrial(now); return; }
+            if (raidTrial is "impact" or "doors") { UpdateImpactTrial(now); return; }
             if (MeetingTrial) { UpdateMeetingTrial(); return; }
             if (BestHostTrial) { UpdateBestHostTrial(); return; }
             if (raidTrial is "homes" or "homeschute" or "homesgrind") { UpdateHomeTrial(); return; }
@@ -99,7 +99,6 @@ namespace RetubedCoop
                 return;
             }
             if (now < raidAt) return;
-            if (raidTrial == "doors") { if (!hub && raidStep is 1 or 2) UpdateDoorTrial(now); return; }
             if (raidTrial == "rescue") { if (!hub) RescueInRaid(now, raid); return; }
             if (raidTrial == "rates") { if (!hub && raidStep == 1) UpdateRateTrial(now); return; }
             if (raidTrial == "sight") { if (!hub && raidStep == 1) UpdateSightTrial(now); return; }
