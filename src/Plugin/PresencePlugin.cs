@@ -719,6 +719,13 @@ namespace RetubedCoop
                         }
                         return;
                     }
+                    if (smoke && pair && campaign.Transit != null && campaign.Transit.ProbeReplacement(session,guest))
+                    {
+                        StopSession();
+                        enabled = false;
+                        StartCoroutine(QuitAfterCleanup());
+                        return;
+                    }
                     if (smoke && session.HubClosed) throw new InvalidOperationException("Test host left the Hub.");
                     if (campaign.Rejoining != null && session.RejoinLayoutVerified && !session.Playing && !session.TravelFailed)
                         RecoverGuestPose(now);

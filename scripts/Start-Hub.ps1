@@ -367,6 +367,14 @@ try {
     } elseif ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_REPLACEMENT -ceq "$Session") {
+            $proof = if ($HostAddress) { 'stayed in Hub' } else { 'refused' }
+            if (!$log -or $log.CreationTime -lt $started -or
+                @(Select-String -LiteralPath $log.FullName -SimpleMatch "[Transit] PASS replacement $proof stream=").Count -ne 1) {
+                throw 'Missing fresh replacement guest evidence.'
+            }
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_LOST_HOST -ceq "$Session") {
             if (!$log -or $log.LastWriteTime -lt $started -or $env:RETUBED_COOP_TRIAL_SEED -cne '-2000510018') {
                 throw 'Invalid lost host trial launch.'

@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Replacement guest refused at Warehouses
+
+N1.05 desktop checkpoint refusal passed on 2027-01-01. The prior build passed CheckLocal with compatibility in 283 seconds. `./tests/ReplacementGuest.ps1 -SourceProfile b58ac6b4-563b-44ff-b354-5e23aed51e95` ran host 100141 and guest 100154 on build CB747BC357AA4D51228B79CE9EF17CCD9D639694B11B94AFF4DF87E5C41D469C. Both loaded one plugin at 1.83 m, with clean summaries. Solo guard confirmed 78 entries across two roots.
+
+The host used a separate copy of the stage 2 checkpoint. A fresh guest joined the Hub with a different authenticated identity. Travel preparation refused the replacement, preserved the staged file (SHA256 1A7E2E7B598587E2513908192370B488545174140D96650A71CA958897C17D62), and left the guest in the Hub without loading a level. Both players' original checkpoints and both restored copies retained their hashes. This tests the preparation path directly. The two-headset station pulls in C4.01 remain open.
+
 ## Incomplete travel files during write and recovery
 
 C1.05 partial on 2027-01-01 with `./tests/TravelRestart.ps1 -DelayedArrival -InterruptedPeer Host -MissingGuest -Torn` inside solo guard. Writers 095245 and 095257, readers 095430 and 095442. Co-op SHA256 `B7F96A84D6E398A155AFAF7B502BBF5D49253FE43D3185D3C02AE4F9C25E3374`. One plugin per client, 1.83 m, solo guard unchanged for 78 entries across two roots.

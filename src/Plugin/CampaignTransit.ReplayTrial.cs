@@ -65,17 +65,56 @@ namespace RetubedCoop
             }
         }
 
+        private bool replacementRefused;
+        internal bool ProbeReplacement(PoseSession pair,bool guest)
+        {
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPLACEMENT") != session.ToString("D"))
+                return false;
+            if (!CampaignTravel.RestartTrial || !FieldVendos.TrialProfile(guest ? "Guest" : "Host") ||
+                !pair.LocalEndpoint.Address.Equals(System.Net.IPAddress.Loopback) || pair.CampaignSeed.HasValue)
+                throw new InvalidOperationException("Invalid replacement trial.");
+            var folder = new DirectoryInfo(Environment.GetEnvironmentVariable("RETUBED_COOP_DATA"));
+            string marker = Path.Combine(folder.Parent.Parent.Parent.FullName,"replacement-"+session.ToString("N"));
+            if (guest)
+            {
+                if (!File.Exists(marker)) return false;
+                if (File.ReadAllText(marker) != pair.LocalId.ToString())
+                    throw new InvalidOperationException("Unexpected replacement peer.");
+                Debug.Log($"[Transit] PASS replacement stayed in Hub stream={pair.LocalId}");
+                return true;
+            }
+            if (replacementRefused) return true;
+            if (!pair.ProfilesReady || pair.Tracks.Count == 0 || !pair.HasPage || !PreparedPartyMatches()) return false;
+            if (!TrialPair || pair.Tracks.Count != 1 || storage.TravelParty().Length != 1)
+                throw new InvalidOperationException("Expected one replacement.");
+            CheckPartyRefusal(pair,true);
+            using (var stream = new FileStream(marker+".new",FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {
+                var bytes = Encoding.ASCII.GetBytes(pair.Tracks.Keys.Single().ToString());
+                stream.Write(bytes,0,bytes.Length);
+            }
+            File.Move(marker+".new",marker);
+            replacementRefused = true;
+            return true;
+        }
+
         // The host has joined its squad, but the first Hub Pump has not run.
         // Use the actual empty roster and the unmodified recovery file.
         internal void ProbeMissingGuest(PoseSession pair)
         {
             if (!TrialPair || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_MISSING_GUEST") != session.ToString("D"))
                 return;
+            CheckPartyRefusal(pair,false);
+        }
+
+        private void CheckPartyRefusal(PoseSession pair,bool replacement)
+        {
             var host = squad.StandingMember(pair.LocalId);
-            if (host == null || !Requested || pair.Tracks.Count != 0 || storage.TravelParty().Length != 0 ||
+            int count = replacement ? 1 : 0;
+            if (host == null || !Requested || pair.Tracks.Count != count || storage.TravelParty().Length != count ||
                 Recovery == Guid.Empty || resume != null || pending != null || preparedHealth != null ||
                 trialHealth != null || carried.Count != 0 || !PreparedPartyMatches())
-                throw new InvalidOperationException("Expected an unprepared solo host before the first Hub pump.");
+                throw new InvalidOperationException("Expected unprepared host with the trial roster.");
 
             var file = TransitCheckpoint.Find(directory);
             string source = file.Staged ? Directory.GetFiles(directory).Single(path =>
@@ -89,6 +128,9 @@ namespace RetubedCoop
                 original.Guests.Length != 1 || original.Guests[0] == Guid.Empty || original.Guests[0] == profile)
                 throw new InvalidDataException("Expected one missing guest in the host checkpoint.");
 
+            if (replacement && (storage.TravelParty().Single() == original.Guests[0] ||
+                storage.TravelParty().Single() == Guid.Empty || storage.TravelParty().Single() == profile))
+                throw new InvalidOperationException("Expected a different authenticated guest.");
             float health = host.Health;
             uint revision = host.State.Revision;
             if (TryPrepareHost() || resume != null || pending != null || preparedHealth != null ||
@@ -99,7 +141,9 @@ namespace RetubedCoop
                 throw new InvalidOperationException("Missing guest prepared or changed host recovery.");
             using var hash = System.Security.Cryptography.SHA256.Create();
             string digest = BitConverter.ToString(hash.ComputeHash(before)).Replace("-","");
-            Debug.Log($"[Transit] PASS missing guest refused step={original.Stage} staged={file.Staged} sha256={digest}");
+            if (replacement)
+                Debug.Log($"[Transit] PASS replacement refused stream={pair.Tracks.Keys.Single()} step={original.Stage} staged={file.Staged} sha256={digest}");
+            else Debug.Log($"[Transit] PASS missing guest refused step={original.Stage} staged={file.Staged} sha256={digest}");
         }
 
         // Exercise the native reader with a different Load argument, never edit
