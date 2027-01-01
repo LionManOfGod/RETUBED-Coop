@@ -67,6 +67,8 @@ foreach ($side in 'Host','Guest') {
             'maskBool' { $data.RoomEligibility = $true }
             'maskFraction' { $data.RoomEligibility = 1.5 }
             'maskNegative' { $data.RoomEligibility = -1 }
+            'sizeOverflow' { $data.RoomEligibility = 992; $data.RescueRoomEligible = $false }
+            'raidBits' { $data.RoomEligibility = 65536; $data.RescueRoomEligible = $false }
             'maskOverflow' { $data.RoomEligibility = 32; $data.RescueRoomEligible = $false }
             'merchantMismatch' { $data.RoomEligibility = 29 }
             'rescueMismatch' { $data.RoomEligibility = 30; $data.RescueRoomEligible = $false }
@@ -89,7 +91,7 @@ param([guid]$SourceProfile,[guid]$NewProfile)
 $state.Restore = $true
 throw 'Reached simulated restore.'
 '@
-    foreach ($value in 0,1,2,4,8,16,30,31) {
+    foreach ($value in 0,1,2,4,8,16,30,31,160,960,32095,65503) {
         $interrupted = if ($value % 2) { 'Host' } else { 'Guest' }
         Test-TransitDecision valid $interrupted 'Reached simulated restore.' $value
     }
@@ -97,7 +99,7 @@ throw 'Reached simulated restore.'
         $invalid = "Expected a v4 $peer checkpoint with a five-bit room mask and matching rescue boolean."
         Test-TransitDecision inconsistent $peer $invalid 30
         foreach ($fault in 'missing','null','string','number','old','future','quoted','inconsistent',
-            'maskMissing','maskNull','maskString','maskBool','maskFraction','maskNegative','maskOverflow') {
+            'maskMissing','maskNull','maskString','maskBool','maskFraction','maskNegative','maskOverflow','sizeOverflow','raidBits') {
             Test-TransitDecision $fault $peer $invalid
         }
         foreach ($fault in 'stage','role','filename') {
@@ -182,6 +184,11 @@ throw 'Reached simulated restore.'
         '[Transit] Retired checkpoint after layout agreement.'
     )
     & "$PSScriptRoot/VerifyTransitReplay.ps1" @probe -Lines $proof
+    $packed = $proof.Clone()
+    $packed[1] = $packed[1].Replace('mask=15 kept=31','mask=32079 kept=32095')
+    $packedProbe = $probe.Clone()
+    $packedProbe.Mask = 32095
+    & "$PSScriptRoot/VerifyTransitReplay.ps1" @packedProbe -Lines $packed
     foreach ($fault in 'wrongMask','wrongSaved','wrongHash','wrongKey','wrongProfile','missing','duplicate','late','host','earlyRetire') {
         $bad = $proof.Clone()
         switch ($fault) {

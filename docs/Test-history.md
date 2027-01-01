@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Travel recovery on both peers
+
+N1.05 and C1.05 partial on 2027-01-01 with the same build as the downed Habs test. Both `./tests/TravelRestart.ps1` runs used solo guard across two roots with 78 entries. Each process loaded one plugin at 1.83 m. Host 094157 and guest 094210 first exposed an outdated test decoder. A stage value of 32095 combines room flags, size and six Shuffle options. The verifier now extracts size separately and rejects raid bits on this campaign fixture. TransitDecisionEvidence passed including packed values and out-of-range cases.
+
+- `-DelayedArrival -InterruptedPeer Host -MissingGuest` used writers 094436 and 094448 and readers 094621 and 094633. The host refused an absent guest with staged SHA256 `C8DA2DFFC17208ADC59AB65C1AE85335EE6B970639D60C772C987EEF71BEDC22` unchanged. With the original guest the pair resumed Warehouses at stage 2, level seed 999918198. Scores 1100 and 1000 and carried instances 202190434, -1057206509 and -1445391693 matched.
+- `-FacilityShuffle -Uploads -InterruptedPeer Guest` used writers 094752 and 094805 and readers 094912 and 094925. The guest refused 175 instead of 191 without changing SHA256 `EB23C25958EC3792FE4C768EAD47BDB6194D4408EBE98B6BEC802691163DFED1`. Habs resumed at step 1 with level seed 386793928, layout AA1B66E7 and scores 550 and 500. The host recovered the M1911A1 upload and the guest the M4A1.
+
+Both tests compared all three carried instances, applied deferred health once on fresh streams and retired the checkpoints after layout agreement. Both simulated interruption by staging a complete file. A conflicting merchant decision does not prove rejection of an incorrect generated layout.
+
 ## Downed return in Habs
 
 N1.05 partial on 2027-01-01. The wounded control used `./tests/ShuffledGuestRestart.ps1 -CompletedProfile 7f63a018-e803-4696-9377-e9df3474be62 -SecondFacility -InfectedStarter Host` on host 093449, original guest 093501 and replacement 093644. The build from the repeated hand test also passed CheckLocal with compatibility in 283 seconds. The separate `-Downed` run used host 093759, original 093812 and reader 093954 on co-op SHA256 `17072AFCA643A8D7F67730662108D5EF29699C4B6D336085A593A991424DB97C`. All six processes loaded one plugin at 1.83 m. Solo guard confirmed 78 entries across two roots on each run.

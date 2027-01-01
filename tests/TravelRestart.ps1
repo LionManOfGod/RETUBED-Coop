@@ -133,9 +133,11 @@ try {
             throw "Expected one completed $role checkpoint."
         }
         $data = Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json
+        # Non-raid stage word: five room flags, five size bits, six Shuffle settings.
         $mask = $data.RoomEligibility
         if (($data.Version -isnot [int] -and $data.Version -isnot [long]) -or $data.Version -ne 4 -or
-            ($mask -isnot [int] -and $mask -isnot [long]) -or $mask -lt 0 -or ($mask -shr 5) -notin (@(0) + 5..20) -or
+            ($mask -isnot [int] -and $mask -isnot [long]) -or $mask -lt 0 -or $mask -gt 65535 -or
+            (($mask -shr 5) -band 31) -notin (@(0) + 5..30) -or
             $data.RescueRoomEligible -isnot [bool] -or $data.RescueRoomEligible -ne (($mask -band 1) -ne 0)) {
             throw "Expected a v4 $role checkpoint with a five-bit room mask and matching rescue boolean."
         }

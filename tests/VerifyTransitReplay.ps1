@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][guid]$Profile,
     [Parameter(Mandatory)][guid]$Key,
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-F]{64}$')][string]$Hash,
-    [Parameter(Mandatory)][ValidateRange(0,31)][int]$Mask,
+    [Parameter(Mandatory)][ValidateRange(0,65535)][ValidateScript({ (($_ -shr 5) -band 31) -in (@(0) + 5..30) })][int]$Mask,
     [Parameter(Mandatory)][ValidateRange(1,65535)][int]$Stage
 )
 $ErrorActionPreference = 'Stop'
