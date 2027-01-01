@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Loose enemy melee weapons on LAN takeover
+
+On January 1, 2027, `./tests/CheckOwnSaves.ps1 -Raid takeover -Seconds 540` passed on disposable desktop host 114202 and guest 114212 with both headsets simulated at 1.83 m, no exceptions and build SHA256 5599093F1EC64438D446045F62497217B5F27C906C7F840A91A384E34AD06DD1. The new host kept the map and pistol and resumed in two seconds at the same position. All five squads were represented.
+
+Of 73 observed loose records, 69 matched generated loot and four were Nanite clubs without generated copies. All four prior drop IDs 230–233 registered as four physical shared items with positional error 0.000 m and angular error 0.00 degrees at registration. The old host created IDs 234–235 only after reporting its departure. They were outside the observed snapshot. The 160 unobserved rolls stayed local. This covers observed loose melee drops, not arbitrary equipment or enemies. Internet, separate PCs and controller pickup remain unverified.
+
 ## Checkout before stock replacement
 
 C4.03 passed on January 1, 2027 on a disposable desktop pair (post-0.57.2 SHA256 EF01D436ABE9AD94CFBCB63CC482207CBE62B0F0A9C77293944BE22D32068C7E). Fresh persistent shops now save their initial shelves before the first paid sale. In `./tests/StoreRestart.ps1 -DuringCheckout` the watcher stopped host 112847 after the game flushed the new stock file but before it replaced the payment intent. Guest 112859 had a 250 to 0 debit. The pending file still held all four original boxes and identified the buyer. The staged replacement had three boxes and one delivery of product 101261473. Reopens 112929/112941 and 113006/113018 restored the exact funded account and original stock bytes, the same four visible shelf entries and no free delivery. The account backup stayed at the debited amount, with no second refund.

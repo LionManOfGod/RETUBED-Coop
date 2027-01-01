@@ -901,7 +901,7 @@ namespace RetubedCoop
                                 (RejoinTrial == null || ColdRescueTrial && RejoinTrial == "write"), targets, shared);
                             if (guest && ColdRescueTrial && RejoinTrial == "read") campaign.Doors.StartColdReplay(now);
                             LagLog.Step("arrival: doors");
-                            campaign.Loot.Bind(shared, guest);
+                            campaign.BindLoot(shared, guest);
                             LagLog.Step("arrival: loot");
                             campaign.World.Start(session,guest,targets,shared,smoke && !PassiveObserver && !lostHostTrial && RejoinTrial == null);
                             LagLog.Step("arrival: world");

@@ -115,6 +115,15 @@ namespace RetubedCoop
         }
 
         private uint? originalLayout;
+        private ItemState[] unmatchedDrops;
+
+        internal void BindLoot(SharedItems shared, bool guest)
+        {
+            Loot.Bind(shared,guest);
+            var extra = unmatchedDrops;
+            unmatchedDrops = null;
+            if (!guest && extra?.Length > 0) shared.RestoreDroppedMelee(extra);
+        }
 
         internal void ResumeHere(Continuation from, KeptLevel level, long now)
         {
@@ -133,10 +142,51 @@ namespace RetubedCoop
                 Raid.Returning = from.Squads;
                 Raid.ResumeAlarm(from.Alarm, from.Remaining, now);
             }
-            from.Loot.RestoreHidden(from.Catalog, from.Loose, Visited);
+            unmatchedDrops = from.Loot.RestoreHidden(from.Catalog, from.Loose, Visited);
             int seed = from.Seed;
             foreach (var guard in from.Guards)
                 Singleton<AIManager>.I.SpawnSosig(guard.Profile, guard.At, Quaternion.identity, guard.Team, false, ++seed);
+        }
+    }
+
+    internal sealed partial class SharedItems
+    {
+        // Enemy melee drops are created after map generation. They have no
+        // inactive loot-point copy to reactivate when the guest takes over.
+        internal void RestoreDroppedMelee(ItemState[] extra)
+        {
+            if (guest) return;
+            int restored = 0, skipped = 0;
+            var seen = new HashSet<uint>();
+            foreach (var state in extra)
+            {
+                if (!state.Valid || state.Owner != 0 || !seen.Add(state.Id) ||
+                    !items.TryGetValue(state.Content,out var def) || !def) continue;
+                if (!session.Raid || bodies.Count >= Limit || state.PartCount != 0 ||
+                    state.Stock.Product != 0 || state.DisplayCount != 0 || state.Chamber != ChamberState.None ||
+                    state.Grenade != 0 || !def.name.StartsWith("SosigMelee_",StringComparison.Ordinal))
+                {
+                    if (++skipped <= 12) Debug.Log($"[InPlace] No generated match for {def.name}, parts={state.PartCount}, stock={state.Stock.Product}.");
+                    continue;
+                }
+                var p = state.Pose;
+                var at = new Vector3(p.X,p.Y,p.Z);
+                var rotation = new Quaternion(p.Qx,p.Qy,p.Qz,p.Qw);
+                var obj = Items.SpawnItem(def,at,rotation);
+                if (!obj) continue;
+                if (obj.TryGetComponent<Interactable>(out var item) && !item.IsBeingHeld && obj.activeInHierarchy)
+                {
+                    Register(item,true);
+                    if (bodies.TryGetValue(item,out var body) && body.Content == state.Content)
+                    {
+                        restored++;
+                        Debug.Log($"[InPlace] Recovered {def.name} old={state.Id} new={body.Lease.Id} distance={Vector3.Distance(at,item.transform.position):F3} angle={Quaternion.Angle(rotation,item.transform.rotation):F2}");
+                        continue;
+                    }
+                }
+                UnityEngine.Object.Destroy(obj);
+            }
+            Debug.Log($"[InPlace] Registered {restored} dropped melee weapons from {extra.Length} unmatched loose records.");
         }
     }
 

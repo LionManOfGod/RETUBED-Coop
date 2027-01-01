@@ -163,7 +163,7 @@ namespace RetubedCoop
                 " skipped=" + string.Join(",",skipped.Select(p => p.Key + ":" + p.Value)) + " " + string.Join("; ",names));
         }
 
-        internal void RestoreHidden(CombatItems catalog, ItemState[] loose, System.Func<Vector3, bool> visited)
+        internal ItemState[] RestoreHidden(CombatItems catalog, ItemState[] loose, System.Func<Vector3, bool> visited)
         {
             // A guest keeps inactive copies of the generated drops. Reuse each observed item at most once.
             var available = loose.GroupBy(s => s.Content).ToDictionary(g => g.Key, g => g.ToList());
@@ -191,9 +191,7 @@ namespace RetubedCoop
                 restored++;
             }
             Debug.Log($"[InPlace] Restored {restored} generated items from {loose.Length} loose records, kept {unknown} unobserved rolls.");
-            foreach (var extra in available.Values.SelectMany(list => list).Take(12))
-                Debug.Log($"[InPlace] No generated match for {catalog[extra.Content].name}, parts={extra.PartCount}, stock={extra.Stock.Product}.");
-
+            return available.Values.SelectMany(list => list).ToArray();
         }
 
         public void Bind(SharedItems shared, bool guest)
