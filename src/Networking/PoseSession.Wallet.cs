@@ -59,7 +59,10 @@ namespace RetubedCoop
             int age = unchecked((int)(track.Latest.TimeMilliseconds - stamp));
             uint machine = PosePacket.Read(incoming, 40);
             uint amount = PosePacket.Read(incoming, 44);
-            if (machine == 0 || amount == 0 || amount > int.MaxValue || age < -100 || age > 500 ||
+            // A delayed withdrawal must not consume the returning player's
+            // first sequence, even if it still fits the normal age window.
+            if (track.PredatesResume(stamp) || machine == 0 || amount == 0 || amount > int.MaxValue ||
+                age < -100 || age > 500 ||
                 now - track.ReceivedAt > 250 || (track.LastWithdrawal.HasValue &&
                 (unchecked((int)(sequence - track.LastWithdrawal.Value)) <= 0 ||
                 now - track.WithdrewAt < 400))) return false;

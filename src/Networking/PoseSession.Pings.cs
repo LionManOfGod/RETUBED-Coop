@@ -57,7 +57,8 @@ namespace RetubedCoop
                     (track.LastPing.HasValue && unchecked((int)(ping.Sequence - track.LastPing.Value)) <= 0))
                     return false;
                 int age = unchecked((int)(track.Latest.TimeMilliseconds - ping.TimeMilliseconds));
-                if (age < -250 || age > 1000 || now - track.ReceivedAt > 500) return false;
+                if (age < -250 || age > 1000 || now - track.ReceivedAt > 500 ||
+                    track.PredatesResume(ping.TimeMilliseconds)) return false;
                 if (host == null)
                 {
                     if (!routes[ping.Player].Equals(source) || !ping.Near(track.Latest.Head) ||

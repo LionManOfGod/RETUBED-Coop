@@ -263,7 +263,12 @@ namespace RetubedCoop
                 if (smoke)
                 {
                     Application.runInBackground = true;
-                    Application.targetFrameRate = 45;
+                    // The replacement guest measures real startup, including scene
+                    // loading. Keep its native frame rate through that measurement.
+                    if (ColdReturnTrial && RejoinTrial == "read" &&
+                        Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SHORT_SLIDES") != "1")
+                        Logger.LogInfo($"[ColdStart] Native frame limit {Application.targetFrameRate}, vSync {QualitySettings.vSyncCount}.");
+                    else Application.targetFrameRate = 45;
                 }
                 launchId = Guid.Parse(key);
                 PrepareLostHostTrial();

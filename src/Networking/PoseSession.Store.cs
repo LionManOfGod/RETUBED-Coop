@@ -85,7 +85,8 @@ namespace RetubedCoop
             uint box = PosePacket.Read(incoming,40), epoch = PosePacket.Read(incoming,44);
             uint price = PosePacket.Read(incoming,48);
             var scanner = PosePacket.ReadPose(incoming,52);
-            if (age < -100 || age > 350 || price > int.MaxValue && (int)price != OpenBox ||
+            if (track.PredatesResume(stamp) || age < -100 || age > 350 ||
+                price > int.MaxValue && (int)price != OpenBox ||
                 (track.LastScan.HasValue && (unchecked((int)(sequence-track.LastScan.Value)) <= 0 ||
                 now-track.ScanAt < 250)) || !InReach(track.Latest,box,epoch,scanner)) return false;
             track.LastScan = sequence;

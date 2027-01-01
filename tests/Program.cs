@@ -1343,6 +1343,7 @@ static partial class Program
     {
         // Forged packets below target the layers under SecureLink. SecureRooms covers it.
         SecureLink.Plain = true;
+        if (args.Length == 1 && args[0] == "rejoin") { GuestRejoinTests(); RouteRecovery(); return; }
         if (args.Length == 1 && args[0] == "quick") { ItemPartsTest(); ZeroPackTest(); MatchTest(); FarEnemies(); return; }
         if (args.Length == 1 && args[0] == "raid") { RaidTests(); TwelveTests(); return; }
         if (args.Length == 1 && args[0] == "best") { BestHostTests(); return; }

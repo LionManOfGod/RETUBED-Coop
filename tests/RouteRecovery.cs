@@ -125,6 +125,7 @@ static partial class Program
         Check(!stale.RejoinConfirmed && fresh.RejoinConfirmed && fresh.AnchorSequence == 7 &&
             host.Parked(ticket.Player) && host.RouteChanges == 1 && bound == 1,
             "previous facility ticket denied while current ticket confirms the same parked player");
+        Console.WriteLine("PASS N1.03 previous floor refused and current floor accepted at pose 7, one profile binding");
         Console.WriteLine("PASS guest port renewal, private route confirmation, position restore and level travel");
     }
 }

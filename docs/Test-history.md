@@ -2,6 +2,31 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Fresh process at native startup speed
+
+N1.10 passed on 2027-01-01 with `./tests/GuestRestart.ps1 -ColdReturn -Stacks -PrivateGrid -ParkedReward`. Native startup host 091022, original guest 091034 and replacement 091116 measured 21,695 ms. The original guest closed before the new process started. The reader used the game's native frame limit (-1, vSync 0), with all presentation waits unchanged. The separate `-ShortSlides` control, host 091150, original 091202 and reader 091244, took 24,686 ms with the lab's 45 FPS cap and shortened waits. Those timings have different frame limits and cannot isolate the effect of the waits.
+
+Both runs loaded DLL SHA256 `14E6793BEB79EB64C51808FD4E4F5C66B014B6EFA32EDC8B30EF4B2FECF5B9CF` at simulated height 1.83 m. Each retained twelve private items with both original stacks, loaded pistol and both spare magazines, returned the private extractor pistol, and paid the parked reward exactly once. No host drops or solo changes. The earlier normal runs 090613 and 090808 under the artificial 45 FPS cap took 31,343 and 31,011 ms. Both missed the deadline. Only the replacement lab process in the normal variant now leaves the native frame rate alone. No change to grace or network time.
+
+## Delayed traffic after reconnect
+
+N1.03 passed on 2027-01-01. Run `dotnet run --project tests -c Release -- rejoin` to delay actual client messages on loopback. A changed host, wrong local profile, occupied seat and altered tickets kept the original player and counters. The test rejected the previous floor while the current floor confirmed pose 7 with one account binding. On the old and current endpoints the host rejected each delayed message without changing the pose, clothing, voice, shot, ping, checkout, withdrawal, wallet or route counters.
+
+| Delayed message | First fresh result |
+| --- | --- |
+| Join while active | New return accepted after parking again at pose 38 |
+| Pose 100 with old time | Pose 37 accepted |
+| Unseen shot | Shot 2 delivered once |
+| Outfit | Revision 2 at 1.75 m |
+| Voice | Frame 2 accepted |
+| Location or danger marker | Ping 2 accepted |
+| ATM withdrawal | Request 1 paid once across retry, balance 50 to 30 |
+| Checkout scan | Scan 1 delivered once across retry |
+
+Before the fixes, the delayed withdrawal and scan consumed the returning player's next request number and the delayed ping consumed the returning player's next ping number. Each handler now checks the restart timestamp before advancing its counter.
+
+The companion desktop run used DLL SHA256 `C1FBF77C6E61826B0B2532BB1179D1569208D6C629E423EEB423950E627725D8` with `./tests/GuestRestart.ps1 -Stacks -VerifyDrops -PrivateGrid -ParkedReward -OfflineHost -EarlyReturn`. Host 090226, guest 090238, replacement 090401 and offline guest 090434 all logged 1.83 m. The original guest kept the loaded weapon across 8,067 ms of tracking loss. The late restart returned the private gun, delivered the parked reward once, included all four stack members in twelve drops and restored no duplicates. The offline guest returned safely. Solo hashes were unchanged across 78 entries.
+
 ## Active host exit comparison
 
 N1.04 desktop control and forced shutdown passed on 2027-01-01 with DLL SHA256 `548A5D1E5C5A481C34D1C70AABAFBD7883E880FFD026109C5524BECB77D87F86`. Run `./tests/CheckLostHost.ps1` and then `./tests/CheckLostHost.ps1 -Abrupt` separately. All peers loaded the mod and reported simulated height 1.83 m.
