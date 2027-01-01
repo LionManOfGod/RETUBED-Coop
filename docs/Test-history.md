@@ -2,6 +2,23 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Co-op 0.57.3 candidate
+
+On 2027-01-01 the compatibility and regression suite passed in 284 seconds before the version bump. On v200609 the packaged DLL ECE19F8D033AF37BD8F385070B48E67325BB718BCAD6DBAE831749286C792A65 passed a paired campaign with different paid loadouts and both blueprint options (123833 / 123846). The lobby PvP run passed CheckOwnSaves -Share in 141 seconds (124004 / 124014). Both pairs loaded 0.57.3 with simulated height 1.83 m, checked all 78 solo entries and exited without exceptions. Installation, rollback and reinstallation on a disposable copy reproduced all 23 files. The release uses a new room fingerprint with Facility Shuffle, so update everyone together. Physical headsets and live matchmaking remain unverified.
+
+## Party blueprint eligibility
+
+On 2027-01-01, paired desktop build 053197DF027529E4CFFB83BF3E681542C2037F608206B1A8D2B20BED70D2F407 used Facility Shuffle and Upper Reach seed -2000510018. The guest used opposite local settings. The host and guest agreed on all generated stock and socket states. The trial used distinct disposable profiles and left 78 solo entries unchanged. Earlier trials using the superseded rule that any unlock should exclude a blueprint do not count.
+
+| New blueprints only | Keep taking blueprints | Host / guest log | Observed results |
+| --- | --- | --- | --- |
+| On | On | 122319 / 122331 | Rifle known only to guest, ammunition known only to host. Both appeared. Both naturally generated chips came out. |
+| On | Off | 122458 / 122510 | Both knew the rifle. Only ammunition appeared. The test added a second chip to exercise locking. The first removal locked every socket and the second removal failed. |
+| Off | On | 122627 / 122640 | Known rifle and ammunition appeared. Both chips came out. |
+| Off | Off | 122753 / 122805 | Known rifle and ammunition appeared. First removal locked the machine and blocked the second. |
+
+The checks use the game's socket removal method on each PC and compare the generated stock before removal. They do not demonstrate a single physical pickup replicated to another headset. Run Start-Hub with Pair, Campaign, FacilityShuffle and a fresh session under SoloGuard. Set RETUBED_COOP_TRIAL_SEED to -2000510018 and RETUBED_COOP_TRIAL_PARTY_CHIPS to both, new, repeat or off. Each run checks the filter, real socket behavior and matching stock. An offline four-player matched raid exercise also checked that each player could be the only one missing an item across squad boundaries. Live matchmaking and physical controllers still require separate evidence.
+
 ## Individual starting kits
 
 C4.11 remains open. On 2027-01-01 two disposable desktop instances ran a seeded campaign with solo save isolation. Build 791087E6A927C0E1EC9C4A2E0A84E5DC0CC346336A15DDF4B5E3B16A8E99E88C with Facility Shuffle showed all twelve options and Continue at the bottom. The lever stayed unavailable both before Continue and on entering the grid. After a native click the host bought Maintenance for 1,000 and the guest made no selection and received Scavenger (20 items). PairHost 120110 and PairGuest 120123. Screenshots campaign-options.png, host-kit.png and guest-kit.png are in the respective lab profiles for fd587f74-f24c-4e7b-ac24-49e4bfed1299.

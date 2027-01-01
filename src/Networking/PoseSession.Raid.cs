@@ -35,12 +35,12 @@ namespace RetubedCoop
             return (bits & 1u) != 0 && bits >> 1 >= 1 && bits >> 1 <= MaxSquads;
         }
 
-        // Host: a machine in a raid also lets go of more than one blueprint, if its leader plays that way.
-        internal static Func<bool> KeepTaking;
-        private const int KeepTakingBit = 16;
+        // Only the two vending flags apply in raids. Freeze them for all squads.
+        internal bool RaidBlueprints;
+        private const int BlueprintBits = 8 | 16;
         // Facility Shuffle leaves a raid's level alone. The word still says which trapped
         // shopkeepers somebody in the raid needs.
-        internal static uint RaidStage(int squad, uint rooms = 0, int starts = 2) => WithLevelOptions(rooms & RoomEligibilityMask, (int)LevelOptionsMask & ~(KeepTaking?.Invoke() == true ? KeepTakingBit : 0)) | 1u << RaidShift | (uint)squad << SquadShift |
+        internal static uint RaidStage(int squad, uint rooms = 0, int starts = 2, bool blueprints = false) => WithLevelOptions(rooms & RoomEligibilityMask, (int)LevelOptionsMask & ~(blueprints ? BlueprintBits : 0)) | 1u << RaidShift | (uint)squad << SquadShift |
             (uint)Math.Max(0, Array.FindIndex(StartCounts, c => c >= starts)) << LevelExtrasShift;
 
         internal int SquadOf(ulong id) => id == LocalId ? OwnSquad : squads.TryGetValue(id, out int squad) ? squad : 0;
@@ -92,7 +92,7 @@ namespace RetubedCoop
         }
 
         private uint StageFor(ulong id) => squads.Count != 0 && (RoomEligibility >> RaidShift & 1u) != 0 ?
-            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1, RoomEligibility, Math.Max(KeptStarts, squads.Values.Max())) : RoomEligibility;
+            RaidStage(squads.TryGetValue(id, out int squad) ? squad : 1, RoomEligibility, Math.Max(KeptStarts, squads.Values.Max()), (LevelOptions & BlueprintBits) == 0) : RoomEligibility;
 
         // What the host tells everybody several times a second.
         internal Func<ulong, ulong, bool> RaidHostile;

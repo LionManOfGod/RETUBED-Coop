@@ -847,6 +847,26 @@ try {
                     }
                 }
             }
+            $chipCase = $env:RETUBED_COOP_TRIAL_PARTY_CHIPS
+            if ($chipCase -in 'both','new','repeat','off') {
+                $repeat = $chipCase -in 'both','repeat'
+                $filtered = $chipCase -in 'both','new'
+                $expected = $null
+                foreach ($file in $log,$peer) {
+                    $trace = Get-Content -LiteralPath $file.FullName
+                    $stock = @($trace -cmatch '^\[FieldVendos\] role=(Host|Guest) stage=0 station=' -replace 'role=(Host|Guest) ', '') -join "`n"
+                    $filterPass = @($trace -cmatch '^\[Blueprints\] PASS host-only, guest-only and unknown eligible, shared excluded, personal uploads separate\.$')
+                    if (!$stock -or ($null -ne $expected -and $stock -cne $expected) -or
+                        !$stock.Contains(' stock=[') -or ($filtered -ne ($filterPass.Count -gt 0)) -or
+                        !($trace -cmatch "^\[Blueprints\] PASS case=$chipCase generated=\d+ second=$repeat locked=$(!$repeat)$") -or
+                        ($chipCase -eq 'both' -and (!$stock.Contains('/Trapdoor1884') -or !$stock.Contains('/Round_45_70Govt_LRNFP'))) -or
+                        ($chipCase -eq 'new' -and $stock.Contains('/Trapdoor1884'))) {
+                        throw "Blueprint stock or socket failure for $chipCase in $($file.Name)"
+                    }
+                    $expected = $stock
+                }
+                Write-Host "PASS matching blueprint stock and chip locks $chipCase"
+            }
             $kitCase = $env:RETUBED_COOP_TRIAL_LOADOUT
             if ($kitCase -in '1','short','default') {
                 $hostKit = Get-Content -LiteralPath $log.FullName -Raw

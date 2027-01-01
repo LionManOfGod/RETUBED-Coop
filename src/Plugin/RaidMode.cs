@@ -42,7 +42,6 @@ namespace RetubedCoop
             session = network;
             guest = isGuest;
             current = this;
-            CampaignTravel.ShareKeepTaking();
             if (!quickClose)
             {
                 // Stays after the raid, since a level can still go after its room closed.

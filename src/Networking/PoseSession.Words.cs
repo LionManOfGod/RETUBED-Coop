@@ -10,7 +10,8 @@ namespace RetubedCoop
     {
         internal const int WordMost = 1100;
         private const byte WordPacket = 104;
-        private const int WordHeader = 44, WordChannels = 10;
+        internal const int BlueprintChannel = 10;
+        private const int WordHeader = 44, WordChannels = BlueprintChannel + 1;
         private sealed class Word { internal byte[] Data; internal uint Sequence; internal long Next, Until; }
         private readonly Word[] ownWords = new Word[WordChannels];
         private readonly Dictionary<(ulong Player, uint Channel), Word> heardWords = new Dictionary<(ulong, uint), Word>();
@@ -78,7 +79,7 @@ namespace RetubedCoop
                 Buffer.BlockCopy(incoming, WordHeader, data, 0, data.Length);
                 heardWords[(player, channel)] = new Word { Data = data, Sequence = sequence };
             }
-            if (host != null) return true;
+            if (host != null || channel == BlueprintChannel) return true;
             // A guest who missed it hears the next repeat.
             var copy = new byte[length];
             Buffer.BlockCopy(incoming, 0, copy, 0, length);

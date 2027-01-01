@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.57.2")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.57.3")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -435,7 +435,7 @@ namespace RetubedCoop
             string game = Application.unityVersion + "/" + Application.version;
             string identity = "Hub-v7/" + PosePacket.Version + "/" + RoomBrowser.Together;
             if (CampaignTravel.ShuffleAssembly is System.Reflection.Assembly shuffle)
-                identity += "/Shuffle/" + shuffle.ManifestModule.ModuleVersionId;
+                identity += "/Shuffle/PartyChips1/" + shuffle.ManifestModule.ModuleVersionId;
             if (menuShops) identity += "/HostShops";
             identity += "/KeepFacility1"; // Earlier hosts expect every survivor to reload.
             uint build = RoomBrowser.Build(identity, game);
@@ -920,7 +920,7 @@ namespace RetubedCoop
                             if (gunTrial != null) { gunTrial.Handovers = handovers; gunTrial.Doors = campaign.Doors; GunTrial.TrialArrive = id => arriving[id] = clock.ElapsedMilliseconds + 12000; gunTrial.View = () => viewsByPlayer.Values.FirstOrDefault(v => v.Dressed); }
                             LagLog.Step("arrival: hand-overs");
                             storage?.BeginFacility();
-                            if (smoke) FieldVendos.Census(session,items,guest);
+                            if (smoke) { FieldVendos.Census(session,items,guest); campaign.TestChipRemoval(); }
                             recycler = new LevelRecycler(session, shared, items, targets, guest, smoke && !PassiveObserver && !lostHostTrial && session.StageNumber == 0, storage);
                         }
                         else if (campaign != null && !session.Playing)

@@ -63,8 +63,6 @@ namespace RetubedCoop
             return method == null ? 0 : (int)method.Invoke(null,null) >> 1;
         }
 
-        internal static void ShareKeepTaking() => PoseSession.KeepTaking = () => ToggleType != null && (HostLevelOptions() & 16) == 0;
-
         // Negative lets Facility Shuffle use the local settings. A saved run
         // keeps its map order even when the host has changed the setting since.
         private static int SharedLevelToggles()

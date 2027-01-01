@@ -80,6 +80,7 @@ namespace RetubedCoop
             if (session != null && (session.CampaignSeed.HasValue || campaign.PanelGrinding || campaign.Counting)) return "Starting...";
             if (session != null && !session.PartyReady) return "Waiting for a player to connect...";
             if (session == null && raidKind.Value != RaidKind.Room && (DefaultPending || !NetworkIdle || needsRefresh)) return "One moment...";
+            if (campaign?.WaitingForPartyCatalog == true) return "Waiting for blueprint lists...";
             if (raidKind.Value == RaidKind.Room) return session == null ? "Host a room on the multiplayer screen first." : null;
             if (raidKind.Value == RaidKind.PvE) return null;
             if (!EpicNet.Included) return "This version has no internet rooms.";
@@ -414,7 +415,7 @@ namespace RetubedCoop
             }
             bool full = marks.Length >= MostStrangers || session.Tracks.Count >= PoseSession.MaxPeers;
             if (!full && now < matchUntil) return -1;
-            if (!cleared || !session.HasPage || !session.PartyReady || campaign == null)
+            if (!cleared || !session.HasPage || !session.PartyReady || campaign == null || campaign.WaitingForPartyCatalog)
             {
                 if (now > matchUntil + (incomplete.Count != 0 ? 60000 : MatchGraceMs)) EndMatch("The players did not connect. Pull the lever again.");
                 return -1;

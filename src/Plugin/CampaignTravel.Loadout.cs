@@ -247,7 +247,7 @@ namespace RetubedCoop
                 ____moneyText.text = available.ToString("N0");
             }
             __result = false;
-            if (c.HostConfirmed(____loadout) && !____inHistory && (!c.client || c.Asks) && !c.PanelGrinding && !c.reservedLoadout && !c.network.CampaignSeed.HasValue &&
+            if (!c.WaitingForBlueprints && c.HostConfirmed(____loadout) && !____inHistory && (!c.client || c.Asks) && !c.PanelGrinding && !c.reservedLoadout && !c.network.CampaignSeed.HasValue &&
                 (c.client || c.network.PartyReady) && ____loadout)
             {
                 var mode = ___GameMode.GetAsset();

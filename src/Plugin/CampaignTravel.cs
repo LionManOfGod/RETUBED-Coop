@@ -46,6 +46,8 @@ namespace RetubedCoop
             patch.Patch(AccessTools.Method(typeof(StoreManager),"CompletedFacilityLevel"),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(RestockAfterLevel)));
             PatchLoadout();
+            PatchBlueprints();
+            network.RaidBlueprints = localBlueprints != null;
             network.ChargeLoadout = ChargeLoadout;
             patch.Patch(AccessTools.Method(typeof(Player),nameof(Player.RestoreHolding)),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(BeginRestoreGrip)),
@@ -194,7 +196,7 @@ namespace RetubedCoop
                 __0 == null || !__0.isMultiLevelRun ||
                 __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;
             if (c.client) { c.AskCampaign(__0); return false; }
-            if (c.Held) return false;
+            if (c.Held || c.WaitingForBlueprints) return false;
             return c.CountFirst(() => { if (__instance) __instance.GoToFacility(__0, __1); }, c.network.NextRaid != PoseSession.RaidSquads.Off ? "The raid" : "The campaign", c.PullOf(__0)) && c.BeginPull(__instance,___Grinder,__0,__1);
         }
 
@@ -813,9 +815,15 @@ namespace RetubedCoop
                 Debug.LogWarning("[Campaign] Continuing without a guest who stopped responding.");
             }
             if (guest && reported) RemoveGuestEnemies();
-            if (session.Playing) { PublishSales(now); return false; }
+            if (session.Playing)
+            {
+                if (!session.Raid) SyncBlueprints(now);
+                PublishSales(now);
+                return false;
+            }
             if (!session.CampaignSeed.HasValue)
             {
+                SyncBlueprints(now);
                 GuestKitPage();
                 // Only the desktop fixture acts on the host's behalf.
                 if (!smoke || guest || (!RestartTrial && !TrialStashDone) || launched || session.Tracks.Count == 0 || !session.ProfilesReady ||
@@ -826,7 +834,7 @@ namespace RetubedCoop
                     joined = now;
                     Debug.Log("[Campaign] Hub trial prerequisites met.");
                 }
-                if (now - joined < 3000 || !Transit.PreparedPartyMatches()) return false;
+                if (now - joined < 3000 || WaitingForBlueprints || !Transit.PreparedPartyMatches()) return false;
                 if (PaidTrial && !TrialPage()) return false;
                 Third?.Depart();
                 launched = true;

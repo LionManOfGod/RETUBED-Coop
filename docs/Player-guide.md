@@ -223,6 +223,7 @@ These came with versions 0.8.0 to 0.55.0. They still need checking on two headse
 - **The outfit list** — **Outfits** on the screen right of the Hub's mirror shows the outfits in your room and those you
   saved, approved or hid. You can approve, hide or delete each one. **Get** saves a copy of another player's outfit and
   **Wear** puts it on. **Take off** brings your own pictures back. The wrist menu's **Co-op** tab has the same for each player.
+- **Field machines** — With **New blueprints only**, a blueprint can appear as long as one player still needs it. This counts XP rewards as well as uploads. Each player sends unlock flags to the host, who tells the room which blueprints everyone knows. This check grants no unlocks. The same rule covers every human squad in a matched raid. **Keep taking blueprints** leaves the other sockets unlocked after the first pickup.
 - **Blueprints** — A blueprint that anybody uploads goes into everybody's save. **Share my blueprints**
   beside the upload button gives the others all the blueprints you have. Neither works in a raid.
 - **Wounds** — Hits leave damage marks on a teammate's body. A guest also sees them on the
@@ -326,7 +327,7 @@ the players in your room.
 
 ## Raids (early test)
 
-Pick **Raid** on the facility's own screen, next to Campaign, Free Play and Daily Run, choose a mode and pull the lever.
+Pick **Raid** on the facility's own screen, next to Campaign, Free Play and Daily Run, choose a mode and press **Continue**. Pick a loadout before pulling the lever. Guests can choose independently and start with Scavenger if they leave it alone.
 One map joins parts of three facilities, with better loot deeper in. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
 opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each player leaves on their own.
 Whoever is out goes back to a Hub that all of you share, and the host leads it. A host who dies or gets out stays until everyone else is out, and the raid

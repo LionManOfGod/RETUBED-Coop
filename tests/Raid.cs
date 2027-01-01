@@ -94,17 +94,65 @@ static partial class Program
     }
 
     // Squads, leaving alone, and what enemies are told.
+    private static void MatchBlueprints()
+    {
+        const uint hub = 83 ^ 0x434F4F50u;
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        using var host = new PoseSession(key,hub,bind) { CampaignEnabled = true, RaidBlueprints = true };
+        using var friend = new PoseSession(key,hub,bind,host.LocalEndpoint) { CampaignEnabled = true };
+        using var other = new PoseSession(key,hub,bind,host.LocalEndpoint) { CampaignEnabled = true };
+        using var last = new PoseSession(key,hub,bind,host.LocalEndpoint) { CampaignEnabled = true };
+        var peers = new[] { host,friend,other,last };
+        long clock = 0;
+        uint step = 0;
+        void Tick()
+        {
+            clock += 40;
+            step++;
+            foreach (var peer in peers) peer.Publish(Frame(step,(uint)clock));
+            Thread.Sleep(2);
+            foreach (var peer in peers) peer.Pump(clock);
+        }
+        for (int i=0;i<35;i++) Tick();
+        Check(peers.All(s => s.Tracks.Count == 3), "four blueprint participants");
+        host.Newcoming.Add(other.LocalId);
+        host.Newcoming.Add(last.LocalId);
+        var roster = new System.Collections.Generic.HashSet<ulong>();
+        var agreed = new byte[4][];
+        var ready = new bool[4];
+        // First four bits each unknown to one participant. Bit four known
+        // to everybody, bit five unknown to everybody.
+        for (int turn=0;turn<45;turn++)
+        {
+            for (int i=0;i<peers.Length;i++)
+            {
+                var message = new byte[PoseSession.BlueprintHeader+1];
+                message[0] = 99;
+                message[^1] = (byte)(31 ^ (1<<i));
+                ready[i] = peers[i].ExchangeBlueprints(message,roster,out agreed[i]);
+            }
+            Tick();
+        }
+        Check(ready.All(r => r) && agreed.All(v => v != null && v[^1] == 16) &&
+              roster.SetEquals(host.Tracks.Keys), "each missing unlock stays eligible regardless of squad");
+        Check(friend.WordOf(other.LocalId,PoseSession.BlueprintChannel)==null, "no individual unlock lists relayed");
+        host.NextRaid = PoseSession.RaidSquads.Matched;
+        host.StartCampaign(55,clock);
+        for (int i=0;i<20;i++) Tick();
+        Check(peers.All(s => s.Raid && s.LevelOptions == (63 & ~(8|16))) &&
+            friend.OwnSquad == host.OwnSquad && last.OwnSquad != host.OwnSquad &&
+            other.OwnSquad != host.OwnSquad, "matched parties use same blueprint flags");
+        Console.WriteLine("PASS four-player matched raid blueprint stock across squads");
+    }
+
     static void RaidTests()
     {
+        MatchBlueprints();
         uint normal = PoseSession.RaidStage(1);
-        try
-        {
-            PoseSession.KeepTaking = () => true;
-            uint repeat = PoseSession.RaidStage(1);
-            Check(PoseSession.ValidStageValue(repeat) && PoseSession.LevelOptionsOf(repeat) == (PoseSession.LevelOptionsOf(normal) & ~16)
-                && repeat != normal, "the raid follows the leader's repeat blueprint option");
-        }
-        finally { PoseSession.KeepTaking = null; }
+        uint withChips = PoseSession.RaidStage(1,blueprints:true);
+        Check(PoseSession.ValidStageValue(withChips) && PoseSession.LevelOptionsOf(withChips) == (PoseSession.LevelOptionsOf(normal) & ~(8|16))
+            && withChips != normal, "raid blueprint defaults leave the other loot options alone");
         for (int squad = 0; squad < 16; squad++)
             Check(PoseSession.ValidStageValue(PoseSession.RaidStage(squad)) == (squad >= 1 && squad <= 12), "raid words name a squad");
         for (int starts = 1; starts <= 12; starts++)

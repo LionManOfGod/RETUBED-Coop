@@ -57,7 +57,13 @@ static partial class Program
         host.SetWord(1, new byte[] { 1, 2 });
         one.SetWord(1, new byte[] { 3 });
         one.SetWord(2, new byte[1100]);
+        host.SetWord(PoseSession.BlueprintChannel, new byte[] { 7 });
+        one.SetWord(PoseSession.BlueprintChannel, new byte[] { 2 });
         Turn(10);
+        Check(host.WordOf(one.LocalId, PoseSession.BlueprintChannel)?.Single() == 2 &&
+            two.WordOf(one.LocalId, PoseSession.BlueprintChannel) == null &&
+            two.WordOf(host.LocalId, PoseSession.BlueprintChannel)?.Single() == 7,
+            "blueprint reports go only to host, party receives the merged result");
         var said = two.WordOf(one.LocalId, 1);
         Check(two.WordOf(host.LocalId, 1).SequenceEqual(new byte[] { 1, 2 }) && said.SequenceEqual(new byte[] { 3 }) && host.WordOf(one.LocalId, 2).Length == 1100 &&
             one.WordOf(one.LocalId, 1) == null && two.WordOf(one.LocalId, 0) == null, "words reach everybody");
@@ -67,6 +73,23 @@ static partial class Program
         one.SetWord(1, new byte[0]);
         Turn(10);
         Check(two.WordOf(one.LocalId, 1).Length == 0, "the newest word counts");
+        var reports = new System.Collections.Generic.HashSet<ulong>();
+        byte[] Blueprint(byte mark, byte bits) => new byte[] { mark,0,0,0,0,0,0,0,bits };
+        foreach (var catalog in new byte[] { 10,11,10 })
+        {
+            bool ok = false;
+            byte[] result = null, own = null, theirs = null;
+            for (int i=0;i<24;i++)
+            {
+                one.ExchangeBlueprints(Blueprint(10,7),reports,out own);
+                two.ExchangeBlueprints(Blueprint(catalog,6),reports,out theirs);
+                ok = host.ExchangeBlueprints(Blueprint(10,0),reports,out result);
+                Turn(1);
+            }
+            int expected = catalog == 10 ? 6 : 0;
+            Check(ok && result[^1] == expected && own[^1] == expected && theirs[^1] == expected,
+                "dedicated server does not count as a collector and mismatched catalogs keep offers eligible");
+        }
         host.NextRaid = PoseSession.RaidSquads.Alone;
         host.StartCampaign(9, clock);
         Turn(12);

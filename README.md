@@ -6,7 +6,7 @@ Play the campaign or raids in VR with your friends, on your own saves. An unoffi
 ## What you need
 
 - **RETUBED**, installed and working, on every player's PC. Everybody needs the same game version.
-- **This mod** on every player's PC. Install 0.57.2 together so everyone has the same reconnect fixes.
+- **This mod** on every player's PC. Install 0.57.3 together. Older builds cannot join rooms using the new blueprint filter.
 - **A normal internet connection.** No account, no router settings and no other app.
 
 ## Install
@@ -23,7 +23,10 @@ Play the campaign or raids in VR with your friends, on your own saves. An unoffi
    - **Friends**: only people on your friend list.
    - **Public**: anyone.
 3. **Everybody else joins:** press **Join** and pick the room, or press **Code** and type the 12 digits.
-4. Pull the lever on the facility's screen. Everybody comes along.
+4. The host chooses Campaign or Raid, reviews the options and presses **Continue**. Choose a loadout to enable the lever. Guests can pick their own kits or leave **Scavenger** selected.
+5. Pull the lever to bring everyone along.
+
+In Campaign, **New blueprints only** keeps an item eligible if even one player needs it. **Keep taking blueprints** lets you take more than one chip from a machine. In raids, blueprint eligibility includes players in other squads.
 
 Up to 12 people can play together. If you get lost, wave at the guide in the Hub.
 Everything starts out like the normal game. Extras are in the options, on the **Co-op** page.
@@ -46,7 +49,7 @@ Still stuck? [Open an issue](https://github.com/LionManOfGod/RETUBED-Coop/issues
 - **Only play with people you trust.** The host's PC runs the game and decides what you earn.
   [What a host can change](docs/Player-guide.md#what-a-host-can-change)
 - **Network use:** the mod uses Epic Online Services to connect you. The other players get your name, position, gear, stash and, when it is on,
-  your microphone. Epic and players you connect to directly can see your IP address. Public rooms hide it from other players.
+  your microphone. The host receives blueprint unlock flags and shares which items everyone knows. Epic and players you connect to directly can see your IP address. Public rooms hide it from other players.
   [What the mod sends](docs/Player-guide.md#what-the-mod-sends)
 
 ## More
@@ -54,6 +57,8 @@ Still stuck? [Open an issue](https://github.com/LionManOfGod/RETUBED-Coop/issues
 [Player reference](docs/Player-guide.md) · [Raids](docs/Player-guide.md#raids-early-test) · [Run a server](docs/Player-guide.md#run-a-server) · [Works with other mods?](COMPATIBILITY.md) · [Record voices](https://lionmanofgod.github.io/RETUBED-Coop/voices/) · [Building and testing](docs/Development.md) · [Support me on Ko-fi](https://ko-fi.com/lionmanofgod)
 
 Not part of RETUBED or endorsed by its author. Before 0.14.0 this mod was called LionMan Coop.
+
+Development and testing included assistance from OpenAI Codex.
 
 ## License
 
