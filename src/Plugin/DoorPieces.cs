@@ -91,7 +91,14 @@ namespace RetubedCoop
         private Material pattern;
         private readonly List<(Wing Wing, Vector3 At, float Energy, Vector3 Way)> hits = new List<(Wing, Vector3, float, Vector3)>();
         private readonly List<(Rigidbody Body, bool Glass)> debris = new List<(Rigidbody, bool)>();
-        private readonly bool guest;
+        private bool guest;
+        internal void SwitchSession(PoseSession next, bool asGuest)
+        {
+            players.Clear();
+            session = next;
+            guest = asGuest;
+            BodyWalls.Gate = asGuest ? null : Gate;
+        }
         private readonly Action<Door> forced;
         private int prepared;
         private float portalsAt;

@@ -88,7 +88,8 @@ namespace RetubedCoop
                 if (!root) continue;
                 late.RemoveAt(i);
                 if (Reason(root, out var item) != null || item.IsBeingHeld) continue;
-                if (guest) shared.BindLoot(item); else shared.Register(item, true);
+                if (guest) { shared.BindLoot(item); if (CampaignTravel.InPlaceEnabled) drops.Add(item); }
+                else shared.Register(item, true);
                 Late++;
                 Debug.Log($"[Loot] {root.name} came late.");
             }
@@ -160,6 +161,39 @@ namespace RetubedCoop
             }
             Debug.Log("[Loot] Eligible generated items=" + drops.Count + " simple=" + plain + " catalog=" + content.Count +
                 " skipped=" + string.Join(",",skipped.Select(p => p.Key + ":" + p.Value)) + " " + string.Join("; ",names));
+        }
+
+        internal void RestoreHidden(CombatItems catalog, ItemState[] loose, System.Func<Vector3, bool> visited)
+        {
+            // A guest keeps inactive copies of the generated drops. Reuse each observed item at most once.
+            var available = loose.GroupBy(s => s.Content).ToDictionary(g => g.Key, g => g.ToList());
+            int restored = 0, unknown = 0;
+            foreach (var item in drops)
+            {
+                if (!item || item.gameObject.activeSelf || !item.TryGetComponent<SerializableObjectRoot>(out var root)) continue;
+                if (!catalog.TryGetId(root.ItemDef.GetAsset(), out uint id) || !available.TryGetValue(id, out var candidates) || candidates.Count == 0)
+                {
+                    // Raid clients have a partial view. Leave unexplored rooms with their original rolls.
+                    // Empty() below removes visited drops and protects keycards.
+                    if (visited != null && !visited(item.transform.position) || root.ItemDef.GetAsset().name.StartsWith("SecCard"))
+                    {
+                        item.gameObject.SetActive(true);
+                        unknown++;
+                    }
+                    continue;
+                }
+                float Distance(ItemState state) => (item.transform.position - new Vector3(state.Pose.X, state.Pose.Y, state.Pose.Z)).sqrMagnitude;
+                var best = candidates.OrderBy(Distance).First();
+                candidates.Remove(best);
+                var p = best.Pose;
+                item.transform.SetPositionAndRotation(new Vector3(p.X,p.Y,p.Z), new Quaternion(p.Qx,p.Qy,p.Qz,p.Qw));
+                item.gameObject.SetActive(true);
+                restored++;
+            }
+            Debug.Log($"[InPlace] Restored {restored} generated items from {loose.Length} loose records, kept {unknown} unobserved rolls.");
+            foreach (var extra in available.Values.SelectMany(list => list).Take(12))
+                Debug.Log($"[InPlace] No generated match for {catalog[extra.Content].name}, parts={extra.PartCount}, stock={extra.Stock.Product}.");
+
         }
 
         public void Bind(SharedItems shared, bool guest)

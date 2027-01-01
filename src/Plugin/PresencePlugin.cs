@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.56.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.57.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -369,7 +369,7 @@ namespace RetubedCoop
                     if (EarlyReturnTrial && resumeAt != 0) earlyAnchorAt = clock.ElapsedMilliseconds;
                     Logger.LogInfo("Returned to last tracked position.");
                 };
-                campaign = new CampaignTravel(session, guest, smoke, wallets,storage) { Third = third };
+                campaign = new CampaignTravel(session, guest, smoke, wallets,storage, sameScene?.Raid) { Third = third };
                 if (!smoke) campaign.Rest = TickRest;
                 campaign.Ends = ShowTally;
                 if (!guest) session.DescribeLevel = campaign.Place;
@@ -432,6 +432,7 @@ namespace RetubedCoop
             if (CampaignTravel.ShuffleAssembly is System.Reflection.Assembly shuffle)
                 identity += "/Shuffle/" + shuffle.ManifestModule.ModuleVersionId;
             if (menuShops) identity += "/HostShops";
+            if (CampaignTravel.InPlaceEnabled) identity += "/KeepFacility1";
             uint build = RoomBrowser.Build(identity, game);
             if (saidBuild == build) return build;
             saidBuild = build;
@@ -636,6 +637,7 @@ namespace RetubedCoop
                 OwnGear.On = session != null && appliedPhase == Life.Standing;
                 OwnFigure.Fallen = session != null && appliedPhase != Life.Standing;
                 CrashLeaver();
+                if (sameScene != null && WaitInPlace(now)) return;
                 if (lostHubAt != 0) { VerifyLostHub(now); return; }
                 if (returningAfterFailure) return;
                 if (OwnSaves.Active && session != null && ownSlot != SaveManager.CurrentProfileIndex)
@@ -2351,6 +2353,7 @@ namespace RetubedCoop
 
         private void OnDestroy()
         {
+            sameScene?.Release();
             LivePause.Set(false);
             OwnGear.Stop();
             OwnFigure.Stop();

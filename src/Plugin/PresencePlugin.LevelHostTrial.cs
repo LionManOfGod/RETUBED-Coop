@@ -192,11 +192,15 @@ namespace RetubedCoop
             float health = player.CurrentHealth;
             var at = player.transform.position;
             RaidNeed(score > 0, "level 1 gave no points");
+            var oldFacility = Singleton<Facility>.I;
             Tell("ready");
             yield return Until(() => takeover != null, "heard nothing of the host leaving", 180);
             float from = Time.realtimeSinceStartup;
             yield return Until(() => InLevel(0) && takeover == null, "the level does not go on", 240);
             float took = Time.realtimeSinceStartup - from;
+            if (ForceFallback) RaidNeed(oldFacility != Singleton<Facility>.I, "fallback kept the old scene");
+            if (CampaignTravel.InPlaceTrial)
+                RaidNeed(oldFacility && Singleton<Facility>.I == oldFacility, "facility reloaded during in-place takeover");
             yield return Rest(4);
             float moved = Vector3.ProjectOnPlane(player.transform.position - at, Vector3.up).magnitude;
             Debug.Log($"[Raid] Took over: host {!guest}, leads {leads}, {map} and {LevelMap()}, score {score} and {Facility.Run.GetTotalScore()}, stage {level} and {Facility.Run.currentStage.stage}, " +
@@ -208,6 +212,8 @@ namespace RetubedCoop
             RaidNeed(Pistols() == 1, $"has the pistol {Pistols()} times now");
             RaidNeed(LootPlanned(best) == 0, "the loot at the old place is back");
             int all = LootPlanned(null), enemies = Singleton<AIManager>.I.sosigs.Count(s => s && s.isActiveAndEnabled);
+            if (CampaignTravel.InPlaceTrial)
+                RaidNeed(enemies > 5 && shared.States().Any(s => s.Owner == 0), "missing guards or loose items after the switch");
             RaidNeed(all > 0 && enemies > 0, $"the rest of the level is empty: {all} things, {enemies} enemies");
             RaidPass($"runs level 2 after {took:F0} s, {moved:F1} m from the old place, {all} things and {enemies} enemies left, headset {player.Head.position.y - player.transform.position.y:F2} m up");
             ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(RecompPaths.PersistentDataPath, "level-goes-on.png"));
@@ -251,11 +257,13 @@ namespace RetubedCoop
             string map = LevelMap();
             Tell("level 2");
             yield return Until(() => appliedPhase == Life.Down, "does not go down", 60);
+            var priorFacility = Singleton<Facility>.I;
             Tell("down");
             yield return Until(() => takeover != null, "heard nothing of the host leaving", 180);
             yield return Until(() => InLevel(0) && takeover == null && session.Tracks.Count == 1, "does not come along", 240);
             yield return Rest(3);
             RaidNeed(guest && !leads && map == LevelMap() && appliedPhase == Life.Down, $"guest={guest} leads={leads} {map} and {LevelMap()}, {appliedPhase}");
+            if (CampaignTravel.InPlaceTrial) RaidNeed(priorFacility && priorFacility == Singleton<Facility>.I, "guest facility was reloaded");
             Tell("follows");
             yield return Until(() => appliedPhase == Life.Standing && player.CurrentHealth == 1, "not revived with 1 HP", 40);
             yield return Until(() => Mathf.Abs(player.Head.position.y - player.transform.position.y - 1.83f) < .05f, "still on the ground after revival", 15);

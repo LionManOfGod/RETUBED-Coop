@@ -2,6 +2,13 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.57.0 development build, local desktop trials
+
+- Use RETUBED_COOP_TRIAL_INPLACE=1 with CheckOwnSaves.ps1 and the levelhost, levellost, levelthree and takeover scenarios. The tests compare the actual Facility instance before and after migration. Use RETUBED_COOP_TRIAL_INPLACE=fallback with levelhost to force and verify a reload.
+- The two-player campaign, sudden host loss, three-player campaign and raid tests passed on disposable profiles during development. Campaign transfers resumed in about two seconds after detection. The three-player test waited over 65 seconds, transferred a downed teammate, revived them at 1 HP, advanced to level 3 and returned to the Hub. Sudden loss recovered 38 guard records and 72 loose records. Forced fallback took 19 seconds and continued through level 3.
+- In the final raid test the survivor kept the facility, position, squad, 60 HP and one pistol. All five squads were represented. The host matched 69 of 73 loose records, kept 160 unobserved rolls, and omitted four unmatched enemy clubs. No claim of exact item or enemy parity. Door damage retention, card readers, the alarm timer, multi-PC and headset behavior still need dedicated checks.
+- Two independent tests of echo removal passed locally, one with synthetic speech and one with packaged speech. The released 0.56.0 and 0.55.0 tags both failed the synthetic earphone check on GitHub. The fix is local to this development build.
+
 ## 0.56.0, protocol 108.1 (2026-12-31)
 
 Desktop tests on v200609 with disposable profiles and a simulated headset height of 1.83 m. These checks do not cover actual headsets, separate PCs or internet latency.

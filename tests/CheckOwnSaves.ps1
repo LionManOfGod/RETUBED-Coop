@@ -138,6 +138,7 @@ $runs = foreach ($role in $roles) {
         '--doorstop-target-assembly',"$($role -eq $odd -and $guestLoader ? $guestLoader : $loader)\core\BepInEx.Preloader.dll",'-recomp-userdata',$data,
         '-screen-fullscreen','0','-screen-width','960','-screen-height','540',$(if ($env:RETUBED_BULLETS) { '-porttest-ballistics' })) { if ($value) { $info.ArgumentList.Add($value) } }
     foreach ($key in @($info.Environment.Keys)) { if ($key -like 'RETUBED_COOP_*') { [void]$info.Environment.Remove($key) } }
+    if ($env:RETUBED_COOP_TRIAL_INPLACE -in '1','fallback') { $info.Environment['RETUBED_COOP_TRIAL_INPLACE'] = $env:RETUBED_COOP_TRIAL_INPLACE }
     if ($env:RETUBED_COOP_TRIAL_HITCH) { $info.Environment['RETUBED_COOP_TRIAL_HITCH'] = $env:RETUBED_COOP_TRIAL_HITCH }
     if ($env:RETUBED_COOP_TRIAL_CENSUS) { $info.Environment['RETUBED_COOP_TRIAL_CENSUS'] = $env:RETUBED_COOP_TRIAL_CENSUS }
     $info.Environment['RETUBED_COOP_TRIAL_OWNSAVE'] = $role

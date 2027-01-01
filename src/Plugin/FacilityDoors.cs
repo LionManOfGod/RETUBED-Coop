@@ -127,6 +127,21 @@ namespace RetubedCoop
             }
         }
 
+        internal DoorPieces ReleasePieces()
+        {
+            var retained = Pieces;
+            Pieces = null;
+            return retained;
+        }
+
+        internal void RestorePieces(DoorPieces retained)
+        {
+            if (retained == null) return;
+            if (entries.Length != retained.All.Length || !entries.Select(e => e.Door).SequenceEqual(retained.All.Select(e => e.Door)))
+                throw new InvalidOperationException("Door order changed during takeover.");
+            Pieces = retained;
+        }
+
         public void Start(PoseSession network, bool isGuest, bool smoke, Dictionary<ulong, RemoteTarget> peers, SharedItems items)
         {
             session = network;
@@ -143,7 +158,8 @@ namespace RetubedCoop
             active = this;
             DoorSmash.Spared = RaidMode.Alarmed;
             DoorDamage.Start(false);
-            Pieces = new DoorPieces(entries.Select(e => e.Door).ToArray(), network, isGuest, !isGuest && (network.Raid || LevelExtras.Doors.Value), PresencePlugin.DoorForced);
+            if (Pieces != null) Pieces.SwitchSession(network, isGuest);
+            else Pieces = new DoorPieces(entries.Select(e => e.Door).ToArray(), network, isGuest, !isGuest && (network.Raid || LevelExtras.Doors.Value), PresencePlugin.DoorForced);
             FindCaptive();
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));

@@ -29,7 +29,7 @@ namespace RetubedCoop
             return false;
         }
 
-        public CampaignTravel(PoseSession session, bool guest, bool trial, Wallets wallets,CampaignStorage storage)
+        public CampaignTravel(PoseSession session, bool guest, bool trial, Wallets wallets,CampaignStorage storage, RaidMode retained = null)
         {
             network = session;
             client = guest;
@@ -39,7 +39,7 @@ namespace RetubedCoop
             SharedToggles?.SetValue(null,(Func<int>)SharedLevelToggles);
             this.wallets = wallets;
             stock = storage?.Stock;
-            Raid = new RaidMode(session,guest);
+            Raid = retained?.Rebind(session, guest) ?? new RaidMode(session,guest);
             FacilityDrones.Install(patch,session,guest);
             PatchHistory(storage?.HistoryPath);
             PatchRescueRoom();
@@ -589,7 +589,7 @@ namespace RetubedCoop
             if (!client) network.CaptureRoomEligibility = null;
             if (active == this) active = null;
             FacilityDrones.Uninstall(network);
-            Raid.Dispose();
+            if (!transferRaid) Raid.Dispose();
             patch.UnpatchSelf();
         }
         private Facility generated;
@@ -618,6 +618,7 @@ namespace RetubedCoop
                 if (actor.team == AIManager.Team.Friendly) continue;
                 clear = false;
                 if (!actor.body || !actor.hands) continue;
+                RememberPopulation(actor);
                 actor.DestroySosig();
                 manager.sosigs.RemoveAt(i);
                 removed++;
@@ -919,8 +920,10 @@ namespace RetubedCoop
                 }
             }
             RaidMode.Hurry(false);
-            if (session.Raid) Raid.Prepare();
+            if (session.Raid && !originalLayout.HasValue) Raid.Prepare();
             Doors = new FacilityDoors(Add);
+            Doors.RestorePieces(retainedPieces);
+            retainedPieces = null;
             if (rescuedRole is "release" or "mixed") Doors.ArmRelease(trappedForRelease,releaseEntrances,RescueFlag());
             else if (starterTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialStarterFlag());
             else if (officeReleaseBit != 0) Doors.ArmRelease(trappedForRelease,releaseEntrances,officeReleaseFlag);
@@ -931,6 +934,12 @@ namespace RetubedCoop
             Loot = new FacilityLoot(Add);
             BindExit();
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");
+            if (originalLayout.HasValue)
+            {
+                // The peers already agreed on this layout at its original launch.
+                fingerprint = originalLayout.Value;
+                originalLayout = null;
+            }
             if (Rejoining != null) session.CheckLoadedFacility(fingerprint,now);
             else session.ConfirmLayout(fingerprint);
             generated = facility;

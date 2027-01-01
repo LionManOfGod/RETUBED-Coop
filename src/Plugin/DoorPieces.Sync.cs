@@ -20,7 +20,7 @@ namespace RetubedCoop
         internal static bool Deaf;
         internal void TrialAgain() => players.Clear();
 
-        private readonly PoseSession session;
+        private PoseSession session;
         private readonly Dictionary<ulong, (bool Knows, bool Asking, long Next, int Tries)> players = new Dictionary<ulong, (bool, bool, long, int)>();
         private readonly List<GameObject> sirens = new List<GameObject>();
         private long time;

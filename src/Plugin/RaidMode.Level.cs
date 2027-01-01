@@ -442,6 +442,13 @@ namespace RetubedCoop
             return squad;
         }
         internal static bool WithBots = true;
+        internal Dictionary<RaidBots.Kind, (int Number, Vector3 At)[]> Returning;
+        internal void ResumeAlarm(uint state, uint remaining, long now)
+        {
+            if (state == 0) return;
+            unlockAt = state == 2 ? -2 : now + remaining;
+            session.SetExitAlarm(state, remaining, 2);
+        }
         private bool botsTried;
         private long botsAt;
         private int botErrors;
@@ -463,7 +470,15 @@ namespace RetubedCoop
                 {
                     var kind = RaidBots.Drawn(Facility.Run.seed)[number];
                     // Breakers walk about in the Habs. The others go where they like.
-                    if (BotStart(number, kind) is { } start)
+                    if (Returning != null && Returning.TryGetValue(kind, out var previous))
+                    {
+                        if (previous.Length != 0)
+                        {
+                            Bots.Add(new RaidBots(kind, number, previous[0].At, BotRooms(kind == RaidBots.Kind.Breaker ? Home(kind) : null), Facility.Run.seed, returning: previous));
+                            Debug.Log($"[InPlace] Restored {previous.Length} surviving members of {kind}.");
+                        }
+                    }
+                    else if (BotStart(number, kind) is { } start)
                     {
                         Bots.Add(new RaidBots(kind, number, start, BotRooms(kind == RaidBots.Kind.Breaker ? Home(kind) : null), Facility.Run.seed));
                         Debug.Log($"[Raid] The {kind} squad starts in {map.At(LevelLayoutUtils.WorldPosToGridCoord(start, map.CellSize))?.Name}.");

@@ -49,10 +49,15 @@ Two games: host killed in a raid; host quits from the menu in level 2. Three: sq
 - Timer: the host waits a short while (15 s) at the exit. Is everybody out by then, the raid ends for all together
   as today, with no takeover.
 
-# Next: load only what has to be loaded (asked for on 2026-12-31, not built yet)
+# Keeping the map loaded in the 0.57.0 development build
 
-Today a takeover loads two whole scenes: the Hub (`ReturnAfterFailedLoad(true)`, because a room can only form there) and
-then the same level again (`LaunchRaid(Kept)` / `LaunchKept`). The user wants only what is needed. The map stays loaded.
+The experimental LAN setting **Keep the map on LAN host change** is off by default. Use disposable profiles on all PCs. Enable it before starting the room on every PC. This mode uses a different room fingerprint. Epic and Tailscale still follow the ordinary reload path. The public 0.56.0 build always reloads.
+
+When the host leaves, the surviving clients keep the Facility object and pause movement during the switch. The next host opens the room with the same code. The others register their profiles again. The session keeps the original map fingerprint and the old door pieces. On failure the clients go through the Hub. The deadline is 20 seconds.
+
+The replacement host matches guard bodies to available local profiles at their last known positions. It restores the surviving members of known raid squads, the exit alarm, and matching loose objects. Equipment, AI behavior, wound history, exact loadouts and unmatched objects can differ. Unexplored rooms can use their original rolls. A dropped weapon outside the generated loot list can be absent. Reconstructed data needs more testing before using real saves.
+
+## Original plan and remaining checks
 
 1. **Stay in the level.** `TakeOver` closes the session without a scene change. Everybody is frozen and safe, and a note
    says that the raid goes on in a moment. Clean up what a closing session normally leaves to the scene change: views of
@@ -70,4 +75,4 @@ then the same level again (`LaunchRaid(Kept)` / `LaunchKept`). The user wants on
 Smaller first step, if 3 and 4 turn out badly: skip only the Hub, which saves one of the two scenes.
 
 Tests: `take.sh`, `takeoverdead`, `levelhost`, `levellost`, each once in place and once through the fallback, and three players.
-Build it after 0.56.0 is published, as a version of its own.
+Keep these experiments separate from the public 0.56.0 release.

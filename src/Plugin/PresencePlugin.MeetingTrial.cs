@@ -152,11 +152,13 @@ namespace RetubedCoop
             int squadBefore = session.OwnSquad, seed = Facility.Run.seed, gear = TrialGear(), starts = session.RaidStarts;
             float health = player.CurrentHealth;
             var at = player.transform.position;
+            var originalFacility = Singleton<Facility>.I;
             Tell("ready");
             yield return Until(() => takeover != null, "heard nothing of the host leaving", 90);
             float from = Time.realtimeSinceStartup;
             yield return Until(() => session?.Playing == true && takeover == null && player && player.Head && campaign?.Raid != null, "the raid does not go on", 240);
             float took = Time.realtimeSinceStartup - from;
+            if (CampaignTravel.InPlaceTrial) RaidNeed(originalFacility && originalFacility == Singleton<Facility>.I, "the raid was reloaded");
             yield return Rest(3);
             float moved = Vector3.ProjectOnPlane(player.transform.position - at, Vector3.up).magnitude;
             Debug.Log($"[Raid] Took over: host {!guest}, squad {squadBefore} and {session.OwnSquad}, seed {seed} and {Facility.Run.seed}, starts {starts} and {session.RaidStarts}, moved {moved:F1} m from {at:F1} to {player.transform.position:F1}, health {health:F0} and {player.CurrentHealth:F0}, gear {gear} and {TrialGear()}.");

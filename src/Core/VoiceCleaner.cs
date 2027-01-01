@@ -159,10 +159,16 @@ namespace RetubedCoop
             if (hops < 60) return;
             if (delay >= 0 && Math.Abs(best - delay) <= 1) { better = 0; if (best != delay && most > Likeness + .01f) delay = best; return; }
             // A new delay has to stay the best one for a while.
+            // Two unrelated voices can share a rhythm across many delays. Require a distinct peak
+            // before learning an echo path, or it can suppress the local speaker through headphones.
+            if (delay < 0)
+                for (int d = 0; d < MostDelay; d++)
+                    if (Math.Abs(d - best) > 3 && Alike(d) > most - .10f) { better = 0; return; }
             if (most < .5f || delay >= 0 && most < Likeness + .08f) { better = 0; return; }
             if (Math.Abs(best - candidate) > 1) better = 0;
             candidate = best;
-            if (++better < 25) return;
+            // Very long delays are more likely to line up unrelated syllables.
+            if (++better < (delay < 0 && best >= 35 ? 75 : 25)) return;
             better = 0;
             if (delay < 0) Array.Clear(path, 0, Bands);
             delay = best;

@@ -73,7 +73,7 @@ namespace RetubedCoop
             internal int Squad, Expected;
             internal float Health, Yaw;
             internal Vector3 Feet;
-            internal bool Launched;
+            internal bool Launched, InPlace;
             // Outside a raid: the level that goes on.
             internal CampaignTravel.KeptLevel Level;
             internal long Since;
@@ -103,6 +103,7 @@ namespace RetubedCoop
             }
             if (now < nextTrail || !player || !player.Head) return;
             nextTrail = now + 300;
+            if (guest && CampaignTravel.InPlaceEnabled) campaign?.RememberScene(session, shared, now);
             if ((guest ? appliedPhase : local.Phase) == Life.Standing && takeover == null) trail.Note(player.Head.position);
             foreach (var track in session.Tracks.Values) if (track.Latest.Head is var head && (head.X != 0 || head.Z != 0)) trail.Note(At(head));
         }
@@ -204,6 +205,9 @@ namespace RetubedCoop
             };
             if (NavMesh.SamplePosition(player.Head.position + Vector3.down * 1.5f, out var floor, 3, NavMesh.AllAreas)) going.Feet = floor.position;
             Debug.Log($"[Raid] {why} {heirs.Count} still inside, this PC is number {rank + 1} to run the {what}. Health {going.Health:F0} at {going.Feet:F1}.");
+            var continuation = !internet && privateRoom == null && rank < heirs.Count &&
+                OwnSaves.Active && CampaignTravel.InPlaceEnabled
+                ? campaign.CapturePopulation(session, items) : null;
             try { LostHostGuard.Begin(); }
             catch (Exception error) { Logger.LogWarning("Could not guard the outgoing facility. " + error.Message); }
             card = plan.Room(plan.Round + 1, internet);
@@ -214,6 +218,14 @@ namespace RetubedCoop
             takeover = going;
             // Nothing leads back to the old host's level.
             if (!raid) RetireGuestReturn();
+            if (continuation != null)
+            {
+                sameScene = continuation;
+                sameScene.Hold(Singleton<Player>.I);
+                message = "Switching hosts. The level will continue shortly.";
+                sameSceneSince = now;
+                return true;
+            }
             leftOnPurpose = message = why + $" The {what} goes on in a moment.";
             lostHubAt = now;
             // They keep what they carry.
@@ -294,8 +306,9 @@ namespace RetubedCoop
                     Number(3, out float health) && Number(4, out float x) && Number(5, out float y) && Number(6, out float z)) own.Others[id] = (number, health, new Vector3(x, y, z));
             }
             bool ready = session.Tracks.Count == 0 || session.PartyReady;
-            if (own.Launched || !ready || own.Others.Count + 1 < own.Expected && now - own.Since < GatherMs || !Calm(now)) return -1;
+            if (own.Launched || !ready || own.Others.Count + 1 < own.Expected && now - own.Since < GatherMs || sameScene == null && !Calm(now)) return -1;
             own.Launched = true;
+            if (sameScene != null) return -1;
             if (own.Level != null)
             {
                 GoOn(own, now);
@@ -355,7 +368,7 @@ namespace RetubedCoop
             bool floor = NavMesh.SamplePosition(own.Feet, out var spot, 1.5f, NavMesh.AllAreas);
             if (floor) player.Teleport(spot.position, Quaternion.Euler(0, own.Yaw, 0) * Vector3.forward);
             int sent = 0, fewer = 0;
-            if (!guest)
+            if (!guest && !own.InPlace)
             {
                 var places = own.Others.Values.Select(o => o.Feet).Append(own.Feet).ToArray();
                 var manager = Singleton<AIManager>.I;

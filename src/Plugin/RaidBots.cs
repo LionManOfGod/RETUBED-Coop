@@ -167,7 +167,9 @@ namespace RetubedCoop
         private int due;
         internal bool Complete => due <= Members.Count;
         internal readonly Vector3 Start;
-        internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed, int most = 9)
+        private readonly (int Number, Vector3 At)[] returning;
+        internal RaidBots(Kind kind, int place, Vector3 start, IEnumerable<Vector3> rooms, int seed, int most = 9,
+            (int Number, Vector3 At)[] returning = null)
         {
             WatchPits();
             Squad = kind;
@@ -201,7 +203,9 @@ namespace RetubedCoop
             LagLog.Step("squad: doors");
             Hire();
             LagLog.Step("squad: hire");
-            due = Mathf.Min(most, random.Next(style.Least, style.Most + 1));
+            this.returning = returning?.Where(p => p.Number > 0 && p.Number <= style.Each.Length).ToArray();
+            due = this.returning?.Length ?? Mathf.Min(most, random.Next(style.Least, style.Most + 1));
+            if (due == 0) throw new InvalidOperationException("No known squad members.");
             squad = new AIManager.SosigSquad { autoAssignNewLeader = true };
             int guns = BotGear.Arms.Count;
             LagLog.Step("squad: list of guns");
@@ -219,6 +223,12 @@ namespace RetubedCoop
                 // On the same floor. A shelf above it can be nearer, and nobody gets down from there.
                 at = NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas) && NavMesh.CalculatePath(Start, floor.position, NavMesh.AllAreas, path) &&
                     path.status == NavMeshPathStatus.PathComplete ? floor.position : Start;
+                if (returning != null)
+                {
+                    var saved = returning[Members.Count];
+                    at = saved.At;
+                    i = saved.Number;
+                }
                 bool twin = style.Each[i - 1].Twin;
                 bool fists = style.Each[i - 1].Fists;
                 var arms = fists ? new[] { BotGear.Fist } : (twin ? BotGear.Big : BotGear.Arms.Concat(BotGear.Plain)).Where(a => style.Each[i - 1].Guns.Contains(a.Gun.name)).ToArray();
@@ -279,7 +289,7 @@ namespace RetubedCoop
             temper.Give(bot.Stats);
             Endure(bot, temper.Fists);
             body.stats = bot.Stats;
-            body.AddToSquad(squad, number == 1);
+            body.AddToSquad(squad, Members.Count == 0);
             LagLog.Step("squad: nerves");
             if (GuideShirt.Worn && style.Shirt != null && !temper.Wears.Contains(BotGear.Trousers))
             {

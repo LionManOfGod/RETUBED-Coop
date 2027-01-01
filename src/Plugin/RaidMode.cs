@@ -18,8 +18,15 @@ namespace RetubedCoop
     internal sealed partial class RaidMode : IDisposable
     {
         private static RaidMode current;
-        private readonly PoseSession session;
-        private readonly bool guest;
+        private PoseSession session;
+        private bool guest;
+        internal RaidMode Rebind(PoseSession next, bool isGuest)
+        {
+            session = next;
+            guest = isGuest;
+            current = this;
+            return this;
+        }
         private readonly Harmony patch = new Harmony("lionmanofgod.coop.raid");
         private RaidMap map;
         private RaidLoot loot;
@@ -209,6 +216,7 @@ namespace RetubedCoop
             foreach (var squad in Bots) squad.Dispose();
             Bots.Clear();
             botsTried = false;
+            Returning = null;
             hot.Clear();
             Captives.Clear();
             foreach (var (armor, before) in vests) if (armor) passthrough(armor) = before;
