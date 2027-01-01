@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using Footlong;
+using Footlong.Content;
 using HarmonyLib;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -22,7 +23,7 @@ namespace RetubedCoop
         private const int SettingsWord = 6;
         // The new host has this long to open the room, and the leader this long to be in it. Then the leader opens it again.
         private const int OpenMs = 15000, LeaderMs = 27000, BackMs = 30000, MoveMs = 150000, MoveTellMs = 6000;
-        private sealed class Hop { internal PoseSession.RoomCard Card; internal bool Host, Back, Meet; internal long OpenAfter; internal string To = ""; internal long Since = -1, Next; }
+        private sealed class Hop { internal FacilityLoadout Kit; internal PoseSession.RoomCard Card; internal bool Host, Back, Meet; internal long OpenAfter; internal string To = ""; internal long Since = -1, Next; }
         private Hop hop;
         // Null: this player's own room, or no room. leads: the room is this player's, wherever it runs.
         private PoseSession.RoomCard? card;
@@ -212,7 +213,9 @@ namespace RetubedCoop
         private void StartHop(bool host, bool back, string to)
         {
             if (!(card is { } known)) return;
-            hop = new Hop { Card = known, Host = host, Back = back, To = to };
+            // Only a pre-launch move carries this player's choice. A fresh room starts empty.
+            var kit = session == null ? hop?.Kit : session.CampaignSeed.HasValue ? null : campaign?.LocalKit;
+            hop = new Hop { Card = known, Host = host, Back = back, To = to, Kit = kit };
             SetChanging(true);
             if (session != null)
             {

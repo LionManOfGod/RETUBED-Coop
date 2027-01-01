@@ -6,7 +6,7 @@ Play the campaign or raids in VR with your friends, on your own saves. An unoffi
 ## What you need
 
 - **RETUBED**, installed and working, on every player's PC. Everybody needs the same game version.
-- **This mod** on every player's PC. Install 0.57.3 together. Older builds cannot join rooms using the new blueprint filter.
+- **This mod** on every player's PC. Install 0.57.4 together. Guest purchases now use a reservation until entry. Older builds cannot join these rooms.
 - **A normal internet connection.** No account, no router settings and no other app.
 
 ## Install

@@ -2,6 +2,10 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Co-op 0.57.4 candidate
+
+On 2027-01-01 the compatibility and regression suite passed in 285 seconds. The v200609 package contained the same DLL 92C06EB7659499FAA2AEB050EA296FC5CFCFBFF58B032347550FF2536D5D6EBA. A paid guest restart kept eight private items with one debit (132515, 132527 and 132639). The faster host trial kept Hunter and Scavenger separate and continued the same facility on the leader after departure (132723 and 132733). Each desktop process loaded Multiplayer once at 1.83 m with no top-level exceptions. Both trials passed isolation across 78 entries. The install, rollback and reinstall rehearsal and local installation matched all 23 files.
+
 ## Loadout cancellation and guest restart
 
 On 2027-01-01 the offline kits suite checked reservation, timeout, denial, disconnect, disposal, rejected layout and missing entry. A UDP test interrupted the panel before dispatch and retried a paid choice.
@@ -12,7 +16,12 @@ Three isolated desktop runs used two profiles. All seven processes loaded Multip
 - 125514 and 125527 lost all 72 approval replies. The guest received Scavenger with 20 rolled items and kept all 2,000 credits.
 - 125751, 125803 and 125914 ran GuestRestart with KeepEquipment and PaidKit. The first guest entered with ten Noisemaker items. The replacement process retained equipment and received no second kit. One charge left 2,000 of 4,000 credits on disk.
 
-These runs cover a guest restart on the same host. A change of host and headset play need separate checks.
+On 2027-01-01 the transfer trials used separate desktop processes on one machine. Both loaded Multiplayer at 1.83 m with no top-level errors. Both passed the 78-entry solo check.
+
+- 131040 and 131050 simulated failure to open on the faster PC. The original room returned in 39 to 40 seconds. The leader entered with Hunter and the other player with Scavenger.
+- 131235 and 131245 transferred the room at the lever. The leader entered as a guest with Hunter and the new host kept Scavenger. After the new host left, the original leader retained the same facility run and seed. The test now checks automatic LAN recovery directly.
+
+Physical headsets, live matchmaking and paid kits across a host transfer need separate checks.
 
 ## Co-op 0.57.3 candidate
 

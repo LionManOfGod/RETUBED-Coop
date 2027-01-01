@@ -20,7 +20,7 @@ namespace RetubedCoop
         internal FacilityKitView(FacilityCampaignScreen screen, GameObject overlay, bool guest, UnityEngine.Events.UnityAction goBack = null)
         {
             this.guest = guest;
-            var panel = screen.GetComponentInParent<FacilityPanel>();
+            var panel = screen.GetComponentInParent<FacilityPanel>(true);
             back = (GameObject)AccessTools.Field(typeof(FacilityPanel),"_backButton").GetValue(panel);
             wasBack = back.activeSelf;
             if (guest) back.SetActive(false);

@@ -11,7 +11,7 @@ namespace RetubedCoop
         private readonly byte[] loadoutPacket = new byte[LoadoutAskSize];
         private readonly System.Collections.Generic.Dictionary<ulong, (int Seed, uint Loadout, bool Paid)> loadoutAnswers =
             new System.Collections.Generic.Dictionary<ulong, (int, uint, bool)>();
-        internal bool DropKitRepliesForTrial;
+        internal bool DropKitRepliesForTrial { get; set; }
         internal int LostKitApprovals { get; private set; }
         private uint askedLoadout;
         private int askedPrice;

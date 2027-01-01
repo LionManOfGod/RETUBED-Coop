@@ -48,6 +48,20 @@ namespace RetubedCoop
         private FacilityLoadout selectedGuestKit;
         private GameObject guestOverlay;
         private FacilityLoadout chosenKit;
+        internal FacilityLoadout LocalKit => hostChoice ? hostChoice : RaidScreen.Pick ? RaidScreen.Pick : chosenKit;
+
+        internal void RestoreKit(FacilityLoadout kit)
+        {
+            if (kit && kit.IsUnlocked()) chosenKit = kit;
+        }
+
+        private FacilityLoadout HostKit()
+        {
+            if (Unattended) return null;
+            var mode = CampaignMode();
+            var kit = LocalKit;
+            return kit && kit.IsUnlocked() && Price(kit, mode) <= AvailableMoney ? kit : Scavenger(mode);
+        }
         private FacilityCampaignScreen guestPanel;
         private FacilityPanel guestFacility;
         internal bool DefaultKitVisible => guestOverlay && guestOverlay.activeInHierarchy && guestKits != null &&
@@ -203,7 +217,7 @@ namespace RetubedCoop
             if (loadoutUntil == 0)
             {
                 var mode = CampaignMode();
-                var kit = chosenKit ? chosenKit : RaidScreen.Pick;
+                var kit = LocalKit;
                 var picked = kit && kit.IsUnlocked() ? kit : Scavenger(mode);
                 loadoutUntil = now;
                 if (LoadoutTrial)

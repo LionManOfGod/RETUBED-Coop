@@ -27,13 +27,6 @@ namespace RetubedCoop
                 return true;
             }
         }
-        // The host of such a room plays too, and takes what the leader chose if it can.
-        private FacilityLoadout AskedKit(uint id)
-        {
-            if (Unattended || id == 0) return null;
-            var item = ContentLoadManager.GetAssetsOfType<FacilityLoadout>().FirstOrDefault(x => x && LoadoutId(x) == id);
-            return item && (!item.paid || item.IsUnlocked()) && Price(item, CampaignMode()) <= wallets.Balance(network.LocalId) ? item : null;
-        }
 
         private void AskCampaign(FacilityRun.Config config)
         {
@@ -98,7 +91,7 @@ namespace RetubedCoop
                 int index = (int)(asked.A & 255);
                 if (index >= all.Length) return true;
                 int seed = (asked.A & FixedSeed) != 0 ? (int)asked.B : BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0);
-                Load(seed, false, 0, all[index], (asked.A & RandomWeather) != 0, AskedKit(asked.C));
+                Load(seed, false, 0, all[index], (asked.A & RandomWeather) != 0, HostKit());
                 askedLoadout = asked.C;
             }
             else if (asked.Kind == PoseSession.Lever.Raid)
@@ -140,18 +133,38 @@ namespace RetubedCoop
         }
 
         // As a guest does it: the facility screen, a free loadout, the lever.
+        internal void OpenLeaderTrial()
+        {
+            var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
+            for (var t = panel.transform; t; t = t.parent) t.gameObject.SetActive(true);
+            panel.GoToCampaignScreen();
+        }
+
         internal void PullServerTrial(int seed)
         {
             var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
-            panel.GoToCampaignScreen();
+            if (client || !hostScreen) panel.GoToCampaignScreen();
             var screen = (FacilityCampaignScreen)AccessTools.Field(typeof(FacilityPanel), "_currentScreen").GetValue(panel);
             var mode = CampaignMode();
             var road = ContentLoadManager.GetAssetsOfType<FacilityCampaign>().Single(x => x.RefId.ToString() == "extref://footlong.base/FCampaign_Main");
             var free = mode.GetLoadouts().First(x => x.GetAsset() is { paid: false } item && item.IsUnlocked()).GetAsset();
-            AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").SetValue(screen, free);
+            if (hostScreen == screen && hostScreen)
+            {
+                if (screen.ReadyToGrind()) throw new InvalidOperationException("Lever enabled before Continue.");
+                continueButton.onClick.Invoke();
+                free = mode.GetLoadouts().Select(x => x.GetAsset()).First(x => x && !x.paid && x.IsUnlocked() && x != Scavenger(mode));
+                var list = (LoadoutList)AccessTools.Field(typeof(FacilityCampaignScreen), "_loadoutList").GetValue(screen);
+                list.Refresh();
+                var option = list.GetComponentsInChildren<LoadoutGridItem>(true)
+                    .Last(x => (FacilityLoadout)AccessTools.Field(typeof(LoadoutGridItem), "_loadout").GetValue(x) == free);
+                AccessTools.Method(typeof(LoadoutGridItem), "OnClick").Invoke(option, null);
+                if (!HostConfirmed(free)) throw new InvalidOperationException("Transfer trial did not select a kit.");
+                Debug.Log("[Loadout] Leader chose " + free.name);
+            }
+            else AccessTools.Field(typeof(FacilityCampaignScreen), "_loadout").SetValue(screen, free);
             AccessTools.Field(typeof(FacilityCampaignScreen), "_campaign").SetValue(screen, road);
             var lever = (GameObject)AccessTools.Field(typeof(FacilityCampaignScreen), "_startContainer").GetValue(screen);
-            if (!screen.ReadyToGrind() || !lever.activeSelf) throw new InvalidOperationException("The guest has no start handle.");
+            if (!screen.ReadyToGrind() || !lever.activeSelf) throw new InvalidOperationException($"No start handle. Selected={screen.GetConfig().GetLoadout()} expected={free} party={network.PartyReady} waiting={WaitingForBlueprints} grinding={PanelGrinding}.");
             panel.GoToFacility(new FacilityRun.Config { mode = mode.RefId, campaign = road.RefId, isMultiLevelRun = true,
                 randomizeSeed = false, seed = seed, loadout = free.RefId }, mode);
         }

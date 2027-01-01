@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.57.3")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.57.4")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -375,6 +375,7 @@ namespace RetubedCoop
                     Logger.LogInfo("Returned to last tracked position.");
                 };
                 campaign = new CampaignTravel(session, guest, smoke, wallets,storage, sameScene?.Raid) { Third = third };
+                if (hop != null) campaign.RestoreKit(hop.Kit);
                 if (!smoke) campaign.Rest = TickRest;
                 campaign.Ends = ShowTally;
                 if (!guest) session.DescribeLevel = campaign.Place;
