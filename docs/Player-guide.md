@@ -150,6 +150,7 @@ These came with versions 0.8.0 to 0.55.0. They still need checking on two headse
   Nobody respawns or loads twice. Whoever opened the room still leads it: their levers and room settings count. If the move fails, the
   level starts on the leader's PC. The setting "Best PC runs levels" turns this off. A level never moves while you play it, unless
   the host leaves.
+- **When the host leaves** — On LAN, the next host tries to keep the level loaded automatically. Wait up to 20 seconds for the switch. If it fails, recovery goes through the Hub and reloads the seeded map. Epic and Tailscale use the reload path. Gear on enemies and loose items can change during recovery.
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
   - *Friendly fire*: whether teammates can hurt each other. The host decides, and everybody sees a 10-second countdown first.
@@ -184,7 +185,7 @@ These came with versions 0.8.0 to 0.55.0. They still need checking on two headse
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
 - **Carrying and waking** — Grab a downed teammate as you would an enemy, with one hand or both, to drag, lift or throw them. Blunt hits wake
   them: a few swings with a hammer or a gun, or more with your fists. Blades do not help.
-  There is no revive time limit. They wake with 1 HP. If the whole squad goes down, the run ends.
+  There is no revive time limit. They wake with 1 HP at the ragdoll's feet, or on nearby clear ground if the spot is blocked. If the whole squad goes down, the run ends.
 - **Dropping** — Going down makes you drop what is in your hands. An item strapped to a holster
   stays on the ground too, until you are back up.
 - **The guide** — Someone in a black shirt stands beside the Hub's machine, across from the
@@ -365,9 +366,10 @@ screen everybody inside goes on at the same spot with their gear. Enemies and lo
   - *Stalker*: Searches the rooms until it sees somebody, and then knows for 30 seconds where they are. It tells the other two only while it sees them. Follows whoever is alone or badly hurt, out of sight, sneaking at 5 m/s, strikes from behind, and runs the moment you look at it, as fast as a player can (6.75 m/s), shooting back as it goes.
     Its steps and the doors it opens make no sound.
 - **Doors** — Tinted glass breaks in triangles where you hit it. The metal on both sides takes damage together and falls in one piece. Breaking glass does no damage to the metal. Pistol rounds stay in the metal, rifle rounds go through and lose some force. Armored and locked doors take far more.
-  Grab the handle at the edge of a wing, on either side, and slide it. Hold it to peek or to let somebody through: when you let go it pushes back shut, but not onto somebody who stands in it. A door that was opened with its button stays open. Without its button a door only moves by hand.
+  Grab either inside edge where the door halves meet and slide it. Hold it to peek or to let somebody through. It pushes back shut after you let go unless somebody stands in the way. A door opened with its button stays open.
+  Shooting the button disables both sides. Slide the door by hand or break it down. NPCs have to strike it repeatedly to get through.
   A door with a card or coin lock needs two players who pull at the same time, or enough bullets. Either way a siren goes off and every boss runs there. If two or fewer bosses are left, another squad comes.
-  Faster than 6 m/s you crash through an ordinary door. In normal levels the host can switch all this on with *Doors can be shot down*.
+  Sprint through an ordinary door at 6 m/s to knock the whole frame loose. The glass breaks away. The fallen frame stays solid and can be pushed or shot. In normal levels the host can switch all this on with *Doors can be shot down*.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.
 - **Name tags** — Only players have them. Bots have none.

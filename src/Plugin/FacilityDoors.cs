@@ -37,7 +37,7 @@ namespace RetubedCoop
         private static readonly System.Reflection.FieldInfo collider =
             AccessTools.Field(typeof(DoorControlButton), "buttonCol");
 
-        private static Vector3 Position(DoorControlButton button)
+        internal static Vector3 Position(DoorControlButton button)
         {
             var col = collider.GetValue(button) as Collider;
             return col ? col.bounds.center : button.transform.position;
@@ -160,6 +160,7 @@ namespace RetubedCoop
             DoorDamage.Start(false);
             if (Pieces != null) Pieces.SwitchSession(network, isGuest);
             else Pieces = new DoorPieces(entries.Select(e => e.Door).ToArray(), network, isGuest, !isGuest && (network.Raid || LevelExtras.Doors.Value), PresencePlugin.DoorForced);
+            for (int i = 0; i < entries.Length; i++) Pieces.All[i].Controls = entries[i].Buttons;
             FindCaptive();
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)),
                 prefix: new HarmonyMethod(typeof(FacilityDoors), nameof(Press)));
@@ -198,6 +199,7 @@ namespace RetubedCoop
         private static bool Press(DoorControlButton __instance)
         {
             var doors = active;
+            if (!DoorPieces.MayPress(__instance)) return false;
             if (doors != null && doors.secondButton && __instance != doors.secondButton &&
                 __instance.door == doors.secondButton.door) doors.neighborCalls++;
             bool calls = RaidMode.Alarmed(__instance.door);
@@ -240,6 +242,7 @@ namespace RetubedCoop
                 return;
             }
             var button = entry.Buttons[ordinal];
+            if (!button || !DoorPieces.MayPress(button)) return;
             if (secondButton)
             {
                 var neighbor = entry.Buttons[0];

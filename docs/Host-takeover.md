@@ -49,9 +49,9 @@ Two games: host killed in a raid; host quits from the menu in level 2. Three: sq
 - Timer: the host waits a short while (15 s) at the exit. Is everybody out by then, the raid ends for all together
   as today, with no takeover.
 
-# Keeping the map loaded in the 0.57.0 development build
+## Automatic LAN recovery in 0.57.0
 
-The experimental LAN setting **Keep the map on LAN host change** is off by default. Use disposable profiles on all PCs. Enable it before starting the room on every PC. This mode uses a different room fingerprint. Epic and Tailscale still follow the ordinary reload path. The public 0.56.0 build always reloads.
+In a supported LAN campaign or raid, survivors first try to continue in the loaded map. No setting is required. Everyone should use the same release. Epic and Tailscale use the ordinary reload path. If the map is unavailable, capture fails or the handoff cannot finish in 20 seconds, recovery uses the Hub and reloads the seeded level.
 
 When the host leaves, the surviving clients keep the Facility object and pause movement during the switch. The next host opens the room with the same code. The others register their profiles again. The session keeps the original map fingerprint and the old door pieces. On failure the clients go through the Hub. The deadline is 20 seconds.
 
@@ -75,4 +75,4 @@ The replacement host matches guard bodies to available local profiles at their l
 Smaller first step, if 3 and 4 turn out badly: skip only the Hub, which saves one of the two scenes.
 
 Tests: `take.sh`, `takeoverdead`, `levelhost`, `levellost`, each once in place and once through the fallback, and three players.
-Keep these experiments separate from the public 0.56.0 release.
+Keep recording any discrepancies in recovered loot, guards and doors.

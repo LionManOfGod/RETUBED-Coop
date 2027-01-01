@@ -5,6 +5,7 @@ using Footlong;
 using Footlong.Ballistics;
 using Footlong.Content;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace RetubedCoop
 {
@@ -168,7 +169,7 @@ namespace RetubedCoop
             // The guest has heard nothing so far, like somebody who comes late.
             var fifth = Pick("Metal", false, door, solid, third);
             RaidNeed(fifth != null, "no door for the late one");
-            pieces.LoseButton(fifth, through);
+            pieces.LoseButton(fifth, fifth.Button.transform.position);
             DoorPieces.TrialStays = true;
             for (float until = Time.time + 1; Time.time < until;) { pieces.Drag(fifth, fifth.Wings[1], .4f, session.LocalId); yield return null; }
             Tell("before", $"{fifth.Index}");
@@ -199,6 +200,16 @@ namespace RetubedCoop
             Tell("frame");
             yield return Await("guest", "frame", 20);
 
+            var frame = fifth.FallenFrame;
+            yield return Until(() => frame.IsSleeping(), "the fallen door did not sleep", 18);
+            RaidNeed(!frame.isKinematic && frame.detectCollisions, "sleep disabled the frame");
+            var box = frame.GetComponentsInChildren<BoxCollider>().OrderByDescending(b => b.size.sqrMagnitude).First();
+            var face = frame.rotation * Vector3.forward;
+            if (face.y < 0) face = -face;
+            ShootDoor(pistol, box.bounds.center + face * .3f, box.bounds.center, 380);
+            yield return Until(() => fifth.PlateHits > 0, "a bullet missed the sleeping frame", 4);
+            RaidPass("shot the sleeping door and woke its rigidbody");
+
             // By hand.
             Roomy(solid, out floor);
             through = DoorSmash.Through(solid.Door);
@@ -215,7 +226,7 @@ namespace RetubedCoop
             yield return Await("guest", "beside");
             yield return Rest(1);
             wing = solid.Wings[0];
-            RaidNeed(wing.Handle, "there is no handle");
+            RaidNeed(wing.Handle && wing.Handle.GetComponentsInChildren<MeshRenderer>().Length == 0, "missing seam grip or visible grab bars");
             var hand = player.RightInteractionHand;
             // The simulated hand has no body of its own to put down again.
             var fist = hand.collider;
@@ -231,11 +242,11 @@ namespace RetubedCoop
             hand.ForceGrab(wing.Handle);
             for (int i = 0; i < 20; i++) { Reach(0); yield return null; }
             RaidNeed(hand.HoldingInteractable == wing.Handle, "the hand does not hold the door");
-            StashPanel.Capture(solid.Door.transform.position - through * 1.1f + Vector3.up * 1.5f + Vector3.Cross(Vector3.up, through) * .35f, wing.Handle.transform, "door-3-hand.png", 0, 2, 70);
+            StashPanel.Capture(solid.Door.transform.position - through * .46f + Vector3.up * 1.4f - Vector3.Cross(Vector3.up, through) * .32f, wing.Handle.transform, "door-3-hand.png", 0, 2, 70);
             for (float began = Time.time; Time.time < began + 1.5f;) { Reach(.3f * Mathf.Clamp01(Time.time - began)); yield return null; }
             Debug.Log($"[Doors] The hand has pulled it to {wing.At:F2}, holds={hand.HoldingInteractable == wing.Handle}.");
             RaidNeed(Mathf.Abs(wing.At - .3f) < .02f && !solid.Door.IsOpen, $"it stands at {wing.At:F2}");
-            StashPanel.Capture(solid.Door.transform.position - through * 1.6f + Vector3.up * 1.5f, solid.Button.transform, "door-4-peek.png", 0, 2, 75);
+            StashPanel.Capture(solid.Door.transform.position - through * 1.6f + Vector3.up * 1.5f - Vector3.Cross(Vector3.up, through) * .75f, wing.Handle.transform, "door-4-peek.png", 0, 2, 75);
             Tell("ajar");
             for (float until = Time.time + 20; !Told("guest", "sawajar") && Time.time < until;) { Reach(.3f); yield return null; }
             RaidNeed(hand.HoldingInteractable == wing.Handle, "the hand lost the door");
@@ -254,13 +265,45 @@ namespace RetubedCoop
             RaidPass($"slid a door, it pushed back shut in {back:F1} s, and the same after the guest opened it by hand");
             yield return Works(solid, false, "Slid by hand before");
             RaidNeed(workFaults == 0, "a door does not work with its button any more");
-            pieces.LoseButton(solid, through);
-            yield return Rest(.5f);
+            var button = FacilityDoors.Position(solid.Button);
+            ShootDoor(pistol, button - through * .35f, button, 350);
+            yield return Until(() => solid.NoButton, "the round did not disable the control", 4);
+            foreach (var control in solid.Controls) control.Press();
             solid.Door.AgentOpen();
-            yield return Until(() => solid.Door.IsFullyOpen, "enemies cannot open a door without its button", 10);
+            yield return Rest(.5f);
+            RaidNeed(solid.Door.IsFullyClosed && solid.Controls.All(c => !DoorPieces.MayPress(c)), "a disabled control opened the door");
             Tell("button");
             yield return Await("guest", "nobutton", 20);
-            RaidPass("lost the button, and enemies still open the door");
+            var npc = campaign.Raid.Bots.SelectMany(group => group.Members).First(b => b.Alive).Body;
+            var beside = solid.Door.transform.position + through * 1.1f;
+            RaidNeed(NavMesh.SamplePosition(beside, out var approach, 1, NavMesh.AllAreas), "no NPC approach");
+            // DoorCalm cleared nearby guards while the squad was disabled. Native
+            // NearbySosigCount dereferences every entry as soon as combat resumes.
+            var actors = Singleton<AIManager>.I.sosigs;
+            for (int i = actors.Count - 1; i >= 0; i--) if (!actors[i]) actors.RemoveAt(i);
+            npc.gameObject.SetActive(true);
+            Debug.Log($"[Doors] Bot trial at {approach.position}, door {solid.Door.transform.position}.");
+            float report = 0;
+            for (float until = Time.time + 8; !Ran(solid) && Time.time < until;)
+            {
+                if ((npc.transform.position - approach.position).sqrMagnitude > .36f)
+                {
+                    var was = npc.transform.position;
+                    npc.brain.Locomotor.nav.Warp(approach.position);
+                    npc.body.Teleport(was, npc.transform.position);
+                }
+                solid.Door.AgentOpen();
+                if (Time.time >= report)
+                {
+                    report = Time.time + 1;
+                    Debug.Log($"[Doors] Waiting {solid.WaitingUntil-Time.time:F1} s, bot {npc.transform.position}, chest {npc.body.links[2].transform.position}, active {npc.isActiveAndEnabled}, control {npc.body.FullyInControl}, listed {Singleton<AIManager>.I.sosigs.Contains(npc)}, dead {npc.Dead}.");
+                }
+                RaidNeed(!solid.Door.IsOpen || Ran(solid), "NPC opened the disabled door");
+                yield return new WaitForSeconds(.2f);
+            }
+            npc.gameObject.SetActive(false);
+            RaidNeed(Ran(solid) && solid.FrameHurt >= 8000, $"NPC failed to breach, damage {solid.FrameHurt}, armored {solid.Wings[0].Armored}, locked {solid.Door.IsLocked}");
+            RaidPass("lost the button, stayed closed until three melee strikes knocked the frame down");
 
             // A lock.
             bool vault = locked.Door.IsLocked;
@@ -298,6 +341,8 @@ namespace RetubedCoop
             // Finish the repeat before the guest can add to the shared crash count.
             crashed = DoorPieces.Crashed;
             var fallen = third.FallenFrame;
+            RaidNeed(fallen.detectCollisions && !fallen.isKinematic && fallen.GetComponentsInChildren<BoxCollider>().All(c =>
+                c.enabled && c.attachedRigidbody == fallen && c.GetComponent<SurfaceMaterial>()), "the frame is cosmetic");
             Stand(floor, through);
             yield return Rest(.5f);
             for (float until = Time.fixedTime + .8f; Time.fixedTime < until;) { player.CharacterController.Velocity = through * 7; yield return new WaitForFixedUpdate(); }
@@ -349,7 +394,7 @@ namespace RetubedCoop
             yield return Await("host", "slide", 60);
             Roomy(solid, out floor);
             through = DoorSmash.Through(solid.Door);
-            Stand(floor + Vector3.Cross(Vector3.up, through) * .8f, through);
+            Stand(floor + Vector3.Cross(Vector3.up, through) * 1.5f, through);
             Tell("beside");
             yield return Await("host", "ajar", 40);
             yield return Until(() => Mathf.Abs(solid.Wings[0].At - .3f) < .02f, $"the door is not ajar here: {solid.Wings[0].At:F2}", 5);
@@ -364,8 +409,9 @@ namespace RetubedCoop
             yield return Until(() => solid.Door.IsFullyClosed && !solid.Manual, $"the door does not shut again here: {solid.Wings[0].At:F2}", 5);
             RaidPass("held it open, and saw it push back shut");
             yield return Await("host", "button", 40);
-            yield return Until(() => solid.NoButton && solid.Door.IsFullyOpen, $"the button is still here, open={solid.Door.IsOpen}", 5);
+            yield return Until(() => solid.NoButton && solid.Door.IsFullyClosed, $"the button is still here, open={solid.Door.IsOpen}", 5);
             Tell("nobutton");
+            yield return Until(() => Ran(solid), "missing melee breach", 22);
             yield return Await("host", "pull", 40);
             int rang = DoorPieces.Rang;
             for (float until = Time.time + 12; locked.Door.IsLocked && Time.time < until;) { pieces.Drag(locked, locked.Wings[1], .5f, session.LocalId); yield return null; }

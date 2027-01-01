@@ -17,7 +17,7 @@ namespace RetubedCoop
     internal sealed partial class DoorPieces : IDisposable
     {
         // Preserve the old armor ratio. All panels share the whole door's strength.
-        private const float ArmorFactor = 4.5f, LockHolds = 2, GlassHolds = 15, ButtonHolds = 2500;
+        private const float ArmorFactor = 4.5f, LockHolds = 2, GlassHolds = 15;
         private const float BlastReach = 5, BlastForce = 9000;
         // Further away the glass is frosted again, and the game need not draw the rooms behind it.
         internal const float ClearWithin = 30;
@@ -70,8 +70,13 @@ namespace RetubedCoop
             // Where it pushes back to when nobody holds it: shut, or open if it was opened the usual way.
             internal int Rest;
             internal float NextPush;
-            internal float ButtonHurt, FrameHurt;
+            internal float NextBash, FrameHurt, WaitingUntil;
+            internal DoorControlButton[] Controls = Array.Empty<DoorControlButton>();
             internal Rigidbody FallenFrame;
+            internal bool SentRest;
+            internal uint LastPose;
+            internal float LastPush;
+            internal int PlateHits;
             internal DoorControlButton Button;
             internal PROcclusionPortal Portal;
             internal readonly Dictionary<(ulong, int), float> Pulls = new Dictionary<(ulong, int), float>();
@@ -95,6 +100,8 @@ namespace RetubedCoop
         internal void SwitchSession(PoseSession next, bool asGuest)
         {
             players.Clear();
+            foreach (var frame in frames) { frame.LastPose = 0; frame.SentRest = false; }
+            frameTime = 0;
             session = next;
             guest = asGuest;
             BodyWalls.Gate = asGuest ? null : Gate;
@@ -160,6 +167,7 @@ namespace RetubedCoop
             }
             door.Wings = wings.ToArray();
             door.Button = AccessTools.FieldRefAccess<Door, DoorControlButton>("controlButton")(door.Door);
+            door.Button ??= door.Controls.FirstOrDefault();
             float near = 1.2f;
             portals ??= Object.FindObjectsByType<PROcclusionPortal>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (var portal in portals)
@@ -383,7 +391,8 @@ namespace RetubedCoop
                     patch.Patch(method, postfix: new HarmonyMethod(typeof(DoorPieces), nameof(Surface)));
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.OnHit)), prefix: new HarmonyMethod(typeof(DoorPieces), nameof(ButtonHit)));
             patch.Patch(AccessTools.Method(typeof(DoorControlButton), nameof(DoorControlButton.Press)), prefix: new HarmonyMethod(typeof(DoorPieces), nameof(MayPress)));
-            patch.Patch(AccessTools.Method(typeof(Door), nameof(Door.AgentOpen)), prefix: new HarmonyMethod(typeof(DoorPieces), nameof(AgentOpens)));
+            patch.Patch(AccessTools.Method(typeof(DoorControlButton), "DoAction"), prefix: new HarmonyMethod(typeof(DoorPieces), nameof(MayPress)));
+            patch.Patch(AccessTools.Method(typeof(Door), nameof(Door.AgentOpen)), prefix: new HarmonyMethod(typeof(DoorPieces), nameof(AgentOpens)) { priority = Priority.First });
             patch.Patch(AccessTools.Method(typeof(Door), nameof(Door.Open)), prefix: new HarmonyMethod(typeof(DoorPieces), nameof(Opens)));
             patch.Patch(AccessTools.Method(typeof(Door), nameof(Door.Close)), prefix: new HarmonyMethod(typeof(DoorPieces), nameof(Closes)));
             patch.Patch(AccessTools.Method(typeof(Door), nameof(Door.SetOpen)), prefix: new HarmonyMethod(typeof(DoorPieces), nameof(Sets)));
@@ -393,7 +402,14 @@ namespace RetubedCoop
         private static void Surface(SurfaceMaterial __instance, in HitSummary __0)
         {
             var doors = Active;
-            if (doors == null || !doors.On || doors.guest || __0.Hits.Length == 0 || !surfaces.TryGetValue(__instance, out var wing) || !wing || wing.Owner != doors) return;
+            if (doors == null || !doors.On || __0.Hits.Length == 0) return;
+            if (!surfaces.TryGetValue(__instance, out var wing))
+            {
+                if (__instance.TryGetComponent<FramePlate>(out var plate) && plate.Frame)
+                    plate.Strike(__0.Hits[0].Hit.point, __0.AverageVelocity, __0.TotalEnergy);
+                return;
+            }
+            if (doors.guest || !wing || wing.Owner != doors) return;
             for (int i = 0; i < __0.Hits.Length; i++)
             {
                 var hit = __0.Hits[i];
@@ -597,6 +613,19 @@ namespace RetubedCoop
             private void OnDestroy() { if (Own != null) foreach (var mesh in Own) if (mesh) Destroy(mesh); }
         }
 
+        private sealed class FramePlate : MonoBehaviour
+        {
+            internal Rigidbody Frame;
+            internal Leaves Door;
+            internal void Strike(Vector3 point, Vector3 way, float energy)
+            {
+                if (!(energy > 0) || float.IsInfinity(energy)) return;
+                Door.PlateHits++;
+                Frame.WakeUp();
+                Frame.AddForceAtPosition(way.normalized * Mathf.Min(45, Mathf.Sqrt(energy) * .7f), point, ForceMode.Impulse);
+            }
+        }
+
         // DoorSmash calls once per panel. Both panels ride on the same rigidbody.
         private bool Burst(Door it, Transform panel, Vector3 way)
         {
@@ -605,7 +634,7 @@ namespace RetubedCoop
             var wing = door.Wings.FirstOrDefault(w => w && w.transform == panel);
             if (!wing) return false;
             if (wing.Fallen) return true;
-            var root = new GameObject("Co-op fallen door") { layer = loose };
+            var root = new GameObject("Co-op fallen door");
             root.transform.SetPositionAndRotation(it.transform.position + Vector3.up, it.transform.rotation);
             float mass = 0;
             door.Manual = false;
@@ -617,7 +646,7 @@ namespace RetubedCoop
                 Fly(w, left, way, 9000);
                 Handle(w, false);
                 w.Fallen = true;
-                var part = new GameObject("Frame", typeof(MeshFilter), typeof(MeshRenderer)) { layer = loose };
+                var part = new GameObject("Frame", typeof(MeshFilter), typeof(MeshRenderer));
                 part.transform.SetPositionAndRotation(w.transform.position, w.transform.rotation);
                 part.transform.localScale = w.transform.lossyScale;
                 part.transform.SetParent(root.transform, true);
@@ -628,6 +657,9 @@ namespace RetubedCoop
                 var block = new MaterialPropertyBlock();
                 from.GetPropertyBlock(block);
                 paint.SetPropertyBlock(block);
+                var material = part.AddComponent<SurfaceMaterial>();
+                material.Def = w.GetComponent<SurfaceMaterial>().Def;
+                part.AddComponent<FramePlate>();
                 foreach (var box in w.Boxes)
                 {
                     var solid = part.AddComponent<BoxCollider>();
@@ -636,15 +668,19 @@ namespace RetubedCoop
                 }
                 mass += shape.Whole.width * shape.Whole.height * (w.Armored ? 95 : 45);
             }
-            root.AddComponent<Piece>();
             var body = door.FallenFrame = root.AddComponent<Rigidbody>();
             body.mass = Mathf.Max(1, mass);
-            Litter(body);
+            foreach (var plate in root.GetComponentsInChildren<FramePlate>()) { plate.Frame = body; plate.Door = door; }
+            frames.Add(door);
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            body.maxDepenetrationVelocity = 2;
+            body.sleepThreshold = .04f;
+            body.angularDamping = .55f;
             // Clear the jamb before the first physics step, like the original door debris.
             body.position += way * .35f;
-            body.linearVelocity = way * 6 + Vector3.up;
+            body.linearVelocity = way * 8 + Vector3.up;
             body.angularVelocity = Vector3.Cross(Vector3.up, way) * 3;
-            Track(body, false);
+            // Keep the sleeping compound collider out of the cosmetic debris pool.
             return true;
         }
 
@@ -715,6 +751,7 @@ namespace RetubedCoop
             if (!guest) Settle();
             Hands();
             Rest();
+            SyncFrames();
             foreach (var door in All) foreach (var wing in door.Wings) if (wing && wing.Changed) Redraw(wing);
             if (Time.unscaledTime < portalsAt) return;
             portalsAt = Time.unscaledTime + .2f;
@@ -758,6 +795,8 @@ namespace RetubedCoop
             DoorSmash.Lacking = null;
             surfaces.Clear();
             glass.Clear();
+            foreach (var door in frames) if (door.FallenFrame) Object.Destroy(door.FallenFrame.gameObject);
+            frames.Clear();
             foreach (var piece in debris) if (piece.Body) Object.Destroy(piece.Body.gameObject);
             BodyWalls.Gate = null;
             foreach (var material in panes.Values) if (material) Object.Destroy(material);

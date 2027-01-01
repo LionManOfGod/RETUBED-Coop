@@ -13,7 +13,7 @@ namespace RetubedCoop
     internal sealed partial class DoorPieces
     {
         internal const byte Word = 31;
-        private const byte State = 1, Lost = 2, Sliding = 3, Free = 4, Button = 5, Alarm = 6, Struck = 7, Rammed = 8;
+        private const byte State = 1, Lost = 2, Sliding = 3, Free = 4, Button = 5, Alarm = 6, Struck = 7, Rammed = 8, Bashed = 9, FramePose = 10, Shoved = 11;
         private const byte Later = 2;
         // For trials.
         internal static int Told, Heard, Rang;
@@ -57,6 +57,44 @@ namespace RetubedCoop
             return v;
         }
 
+        private readonly List<Leaves> frames = new();
+        private long frameTime;
+        private uint sequence;
+
+        private void SyncFrames()
+        {
+            if (session == null || time < frameTime || frames.Count == 0 || session.Tracks.Count == 0) return;
+            frameTime = time + 150;
+            foreach (var door in frames)
+            {
+                var b = door.FallenFrame;
+                if (!b) continue;
+                bool rest = b.IsSleeping();
+                if (guest)
+                {
+                    // A guest pushing a previously resting door can wake it on the host.
+                    if (door.SentRest && !rest && b.linearVelocity.sqrMagnitude > .02f)
+                    {
+                        session.Call(session.HostId, Say(Shoved, to => { to.Write((ushort)door.Index); Write(to, b.linearVelocity); }), answer => { }, time);
+                        door.SentRest = false;
+                    }
+                    continue;
+                }
+                if (rest && door.SentRest) continue;
+                door.SentRest = rest;
+                Tell(Say(FramePose, to =>
+                {
+                    to.Write((ushort)door.Index);
+                    to.Write(++sequence);
+                    to.Write(rest);
+                    Write(to, b.position);
+                    Write(to, b.rotation.eulerAngles);
+                    Write(to, b.linearVelocity);
+                    Write(to, b.angularVelocity);
+                }));
+            }
+        }
+
         // Host: whoever has not got the whole picture yet gets it, and the news from then on.
         private void Talk(long now)
         {
@@ -74,6 +112,7 @@ namespace RetubedCoop
                     if (!players.TryGetValue(id, out var then)) return;
                     bool knows = answer != null && answer.Length > 0 && answer[0] == StationDesk.Ok;
                     players[id] = (knows, false, time + 1500, then.Tries);
+                    if (knows) foreach (var door in frames) door.SentRest = false;
                 }, now)) players[id] = (false, false, now + 500, so.Tries);
             }
         }
@@ -124,7 +163,7 @@ namespace RetubedCoop
         }));
 
         private void TellFree(Leaves door, bool open) => Tell(Say(Free, to => { to.Write((ushort)door.Index); to.Write(open); }));
-        private void TellButton(Leaves door, Vector3 way) => Tell(Say(Button, to => { to.Write((ushort)door.Index); Write(to, way.normalized); }));
+        private void TellButton(Leaves door, Vector3 way) => Tell(Say(Button, to => { to.Write((ushort)door.Index); Write(to, way); }));
 
         private void TellAlarm(Leaves door)
         {
@@ -229,6 +268,42 @@ namespace RetubedCoop
                     foreach (var wing in door.Wings) wing.At = wing.Goal = open ? 1 : 0;
                     return true;
                 }
+                case FramePose when leader:
+                {
+                    var door = Door();
+                    uint order = from.ReadUInt32();
+                    bool rest = from.ReadBoolean();
+                    var position = Vector(from);
+                    var turn = Quaternion.Euler(Vector(from));
+                    var velocity = Vector(from);
+                    var spin = Vector(from);
+                    if (order <= door.LastPose) return true;
+                    if (!DoorSmash.Is(door.Door)) DoorSmash.Break(door.Door, velocity, false);
+                    var body = door.FallenFrame;
+                    if (!body) return true;
+                    door.LastPose = order;
+                    body.position = position;
+                    body.rotation = turn;
+                    body.linearVelocity = velocity;
+                    body.angularVelocity = spin;
+                    if (rest) body.Sleep();
+                    door.SentRest = rest;
+                    return true;
+                }
+                case Shoved when !guest:
+                {
+                    var door = Door();
+                    var body = door.FallenFrame;
+                    var push = Vector(from);
+                    if (body && Time.time >= door.LastPush && Near(who, body.worldCenterOfMass, 3))
+                    {
+                        body.AddForce(Vector3.ClampMagnitude(push, 2), ForceMode.VelocityChange);
+                        door.LastPush = Time.time + .4f;
+                    }
+                    if (body) door.SentRest = false;
+                    return true;
+                }
+                case Bashed when leader: Crack(Door().Door.transform.position + Vector3.up, false, 3); return true;
                 case Button when leader:
                 {
                     var door = Door();

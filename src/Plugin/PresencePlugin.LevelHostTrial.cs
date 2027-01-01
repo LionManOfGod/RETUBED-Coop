@@ -199,7 +199,7 @@ namespace RetubedCoop
             yield return Until(() => InLevel(0) && takeover == null, "the level does not go on", 240);
             float took = Time.realtimeSinceStartup - from;
             if (ForceFallback) RaidNeed(oldFacility != Singleton<Facility>.I, "fallback kept the old scene");
-            if (CampaignTravel.InPlaceTrial)
+            if (KeepLanMap && !ForceFallback)
                 RaidNeed(oldFacility && Singleton<Facility>.I == oldFacility, "facility reloaded during in-place takeover");
             yield return Rest(4);
             float moved = Vector3.ProjectOnPlane(player.transform.position - at, Vector3.up).magnitude;
@@ -212,7 +212,7 @@ namespace RetubedCoop
             RaidNeed(Pistols() == 1, $"has the pistol {Pistols()} times now");
             RaidNeed(LootPlanned(best) == 0, "the loot at the old place is back");
             int all = LootPlanned(null), enemies = Singleton<AIManager>.I.sosigs.Count(s => s && s.isActiveAndEnabled);
-            if (CampaignTravel.InPlaceTrial)
+            if (KeepLanMap && !ForceFallback)
                 RaidNeed(enemies > 5 && shared.States().Any(s => s.Owner == 0), "missing guards or loose items after the switch");
             RaidNeed(all > 0 && enemies > 0, $"the rest of the level is empty: {all} things, {enemies} enemies");
             RaidPass($"runs level 2 after {took:F0} s, {moved:F1} m from the old place, {all} things and {enemies} enemies left, headset {player.Head.position.y - player.transform.position.y:F2} m up");
@@ -263,9 +263,17 @@ namespace RetubedCoop
             yield return Until(() => InLevel(0) && takeover == null && session.Tracks.Count == 1, "does not come along", 240);
             yield return Rest(3);
             RaidNeed(guest && !leads && map == LevelMap() && appliedPhase == Life.Down, $"guest={guest} leads={leads} {map} and {LevelMap()}, {appliedPhase}");
-            if (CampaignTravel.InPlaceTrial) RaidNeed(priorFacility && priorFacility == Singleton<Facility>.I, "guest facility was reloaded");
+            if (KeepLanMap && !ForceFallback) RaidNeed(priorFacility && priorFacility == Singleton<Facility>.I, "guest facility was reloaded");
             Tell("follows");
-            yield return Until(() => appliedPhase == Life.Standing && player.CurrentHealth == 1, "not revived with 1 HP", 40);
+            Vector3? lastFoot = null;
+            yield return Until(() =>
+            {
+                if (appliedPhase == Life.Standing && player.CurrentHealth == 1) return true;
+                if (BodyFor(session.LocalId) is { Length: 4 } links) lastFoot = At(links[0]);
+                return false;
+            }, "not revived with 1 HP", 40);
+            RaidNeed(lastFoot.HasValue && Vector3.ProjectOnPlane(player.transform.position - lastFoot.Value, Vector3.up).magnitude < .8f,
+                $"revival missed the feet at {lastFoot}, stood at {player.transform.position}");
             yield return Until(() => Mathf.Abs(player.Head.position.y - player.transform.position.y - 1.83f) < .05f, "still on the ground after revival", 15);
             RaidPass($"stayed down through the host switch and revived with 1 HP, headset {player.Head.position.y - player.transform.position.y:F2} m up");
             Tell("awake");

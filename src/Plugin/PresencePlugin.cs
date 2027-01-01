@@ -432,7 +432,7 @@ namespace RetubedCoop
             if (CampaignTravel.ShuffleAssembly is System.Reflection.Assembly shuffle)
                 identity += "/Shuffle/" + shuffle.ManifestModule.ModuleVersionId;
             if (menuShops) identity += "/HostShops";
-            if (CampaignTravel.InPlaceEnabled) identity += "/KeepFacility1";
+            identity += "/KeepFacility1"; // Earlier hosts expect every survivor to reload.
             uint build = RoomBrowser.Build(identity, game);
             if (saidBuild == build) return build;
             saidBuild = build;
@@ -1826,7 +1826,8 @@ namespace RetubedCoop
             revive?.BeforeGate(player, items, state.Phase);
             gate.Set(session.AwaitingHazard ? Life.Down : state.Phase, hostExtracted);
             revive?.AfterGate(player, state.Phase);
-            CatchUp(now);
+            StandAtBody(state);
+            if (state.Phase == Life.Down) CatchUp(now);
             ShowHolding();
             float native = state.Phase == Life.Standing ? state.Health : 1;
             if (guest && state.Phase == Life.Standing && appliedPhase == Life.Standing) LostHealth(player.CurrentHealth, native);

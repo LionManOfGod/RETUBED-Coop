@@ -12,15 +12,13 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignTravel
     {
-        internal static readonly bool InPlaceTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INPLACE") == "1";
-        internal static bool InPlaceEnabled;
         private DoorPieces retainedPieces;
         private bool transferRaid;
         private readonly List<(SosigProfile Profile, AIManager.Team Team)> population = new();
 
         private void RememberPopulation(Sosig actor)
         {
-            if (InPlaceEnabled && actor.profile && population.Count < 512 && !population.Contains((actor.profile, actor.team)))
+            if (actor.profile && population.Count < 512 && !population.Contains((actor.profile, actor.team)))
                 population.Add((actor.profile, actor.team));
         }
 
@@ -94,7 +92,6 @@ namespace RetubedCoop
             Debug.Log($"[InPlace] Matched {result.Guards.Count} living guards from {rememberedActors.Count} records.");
             result.Catalog = catalog;
             result.Loose = rememberedLoose.ToArray();
-            result.Pieces = Doors.ReleasePieces();
             result.Seed = Facility.Run.seed;
             result.Options = session.CampaignOptions;
             result.Rooms = session.RoomEligibility;
@@ -111,8 +108,9 @@ namespace RetubedCoop
                     var at = new Vector3(p.X, p.Y, p.Z);
                     return NavMesh.SamplePosition(at, out var floor, 3, NavMesh.AllAreas) ? floor.position : at;
                 }
-                transferRaid = true;
             }
+            result.Pieces = Doors.ReleasePieces();
+            transferRaid = session.Raid;
             return result;
         }
 
@@ -145,6 +143,7 @@ namespace RetubedCoop
     public sealed partial class PresencePlugin
     {
         private CampaignTravel.Continuation sameScene;
+        private bool KeepLanMap => !internet && privateRoom == null && OwnSaves.Active;
         private bool ForceFallback => ownTrial != null && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_INPLACE") == "fallback";
         private static readonly IPAddress TrialAddress = IPAddress.Parse("127.0.0.3");
         private long sameSceneSince;

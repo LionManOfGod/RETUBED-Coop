@@ -62,9 +62,6 @@ namespace RetubedCoop
             if (raidTrial == "runs") RunSquads.On.Value = true;
             if (raidTrial == "exit" || raidTrial == "rescue") LevelExtras.Guns.Value = LevelExtras.Keepers.Value = true;
             BindMatchmaking();
-            CampaignTravel.InPlaceEnabled = (CampaignTravel.InPlaceTrial || ForceFallback) && Footlong.PortCompat.RecompPaths.Redirected ||
-                Config.Bind("Network", "Keep the map on LAN host change", false,
-                    "Experimental. Everyone must enable this before joining. Rebuilds enemies and loose items from the guest view. Use disposable saves.").Value;
             bestHost = Config.Bind("Network", "Best PC runs the levels", true, "When you start a level with friends, the room first moves to the PC with the best connection and speed. Whoever opened it keeps leading it. Off: rooms you open stay on your PC, and other players' rooms never move to it. Never for public rooms.");
             nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");
             ownFigure = Config.Bind("Looks", "See your own body", false, "Shows your own body and clothes when you look down, without the head. The Co-op page of the wrist menu changes this too.");

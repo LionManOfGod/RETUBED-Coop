@@ -177,6 +177,39 @@ namespace RetubedCoop
         }
 
         // It went over a ledge, up some stairs or through a door that the view cannot follow.
+        private Vector3? reviveFoot;
+        private void StandAtBody(HealthSnapshot state)
+        {
+            if (state.Phase == Life.Down && !session.AwaitingHazard)
+            {
+                if (appliedPhase != Life.Down) reviveFoot = null;
+                if (BodyFor(session.LocalId) is { Length: 4 } links)
+                    reviveFoot = At(links[0]);
+                return;
+            }
+            // The health change can arrive after the last body packet was retired.
+            var last = reviveFoot;
+            reviveFoot = null;
+            if (appliedPhase != Life.Down || state.Phase != Life.Standing || session.AwaitingHazard ||
+                !player || !player.Head || !last.HasValue) return;
+            var foot = last.Value;
+            var motor = player.CharacterController.Motor;
+            // Prefer the exact footprint. Only move aside for an obstruction or ledge.
+            for (int i = 0; i <= 16; i++)
+            {
+                var offset = i == 0 ? Vector3.zero : Quaternion.Euler(0, i * 45, 0) * Vector3.forward * (i <= 8 ? .35f : .7f);
+                if (!Physics.Raycast(foot + offset + Vector3.up * .25f, Vector3.down, out var floor, 3.25f,
+                    motor.StableGroundLayers, QueryTriggerInteraction.Ignore) || floor.normal.y < .7f) continue;
+                var feet = floor.point + Vector3.up * .04f;
+                if (Physics.CheckCapsule(feet + Vector3.up * .28f, feet + Vector3.up * 1.62f, .26f,
+                    motor.CollidableLayers, QueryTriggerInteraction.Ignore)) continue;
+                player.Teleport(feet, player.Head.forward);
+                Debug.Log($"[Carry] Revived at {feet} by ragdoll feet {foot}, offset {offset.magnitude:F2} m.");
+                return;
+            }
+            Debug.LogWarning("[Carry] No safe floor by the ragdoll feet.");
+        }
+
         private void CatchUp(long now)
         {
             var body = appliedPhase == Life.Down && !session.AwaitingHazard && player && player.Head ? BodyFor(session.LocalId) : null;

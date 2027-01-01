@@ -88,7 +88,7 @@ namespace RetubedCoop
                 if (!root) continue;
                 late.RemoveAt(i);
                 if (Reason(root, out var item) != null || item.IsBeingHeld) continue;
-                if (guest) { shared.BindLoot(item); if (CampaignTravel.InPlaceEnabled) drops.Add(item); }
+                if (guest) { shared.BindLoot(item); drops.Add(item); }
                 else shared.Register(item, true);
                 Late++;
                 Debug.Log($"[Loot] {root.name} came late.");

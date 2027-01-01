@@ -24,7 +24,6 @@ namespace RetubedCoop
 
         private static GrabPoint rail;
         private static Quaternion railTurn;
-        private static Mesh bar;
         private readonly Dictionary<InteractionHand, (Wing Wing, float Offset)> held = new Dictionary<InteractionHand, (Wing, float)>();
         private readonly Dictionary<Wing, float> told = new Dictionary<Wing, float>();
         private float crashedAt = -9;
@@ -59,7 +58,7 @@ namespace RetubedCoop
         {
             if (wing.Slide.sqrMagnitude < .01f || wing.Door.GetComponentInParent<ItemDestroyerGate>(true) || !Rail()) return;
             var shape = wing.Shape;
-            float inward = Inward(wing), x = (inward > 0 ? shape.Whole.xMin : shape.Whole.xMax) + inward * .035f;
+            float inward = Inward(wing), x = (inward > 0 ? shape.Whole.xMin : shape.Whole.xMax) + inward * .012f;
             var root = new GameObject("Co-op door handle") { layer = LayerMask.NameToLayer("InteractionTrigger") };
             root.SetActive(false);
             root.transform.SetParent(wing.transform, false);
@@ -69,36 +68,19 @@ namespace RetubedCoop
             body.isKinematic = true;
             var reach = root.AddComponent<BoxCollider>();
             reach.isTrigger = true;
-            float deep = (shape.High - shape.Low) / 2 + .04f;
-            reach.size = new Vector3(.08f, .95f, deep * 2 + .06f);
+            float deep = (shape.High - shape.Low) / 2;
+            reach.size = new Vector3(.09f, 1.12f, deep * 2 + .12f);
             var grip = root.AddComponent<Interactable>();
             grip.twoHandGrabAllowed = true;
-            if (!bar)
-            {
-                var pattern = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                bar = pattern.GetComponent<MeshFilter>().sharedMesh;
-                Object.Destroy(pattern);
-            }
             foreach (float side in new[] { -1f, 1f })
             {
                 var point = Object.Instantiate(rail, root.transform);
                 point.name = "Door handle";
                 point.transform.localPosition = new Vector3(0, 0, side * deep);
                 point.transform.localRotation = (side < 0 ? Quaternion.identity : Quaternion.Euler(0, 180, 0)) * railTurn;
-                AccessTools.Field(typeof(GrabPoint), "shapeLength").SetValue(point, .85f);
+                AccessTools.Field(typeof(GrabPoint), "shapeLength").SetValue(point, 1.06f);
+                point.twoHandGrabAllowed = true;
                 grip.AddGrabPoint(point);
-                void Rod(Vector3 at, Vector3 size, Quaternion turn)
-                {
-                    var rod = new GameObject("Rod", typeof(MeshFilter), typeof(MeshRenderer));
-                    rod.transform.SetParent(root.transform, false);
-                    rod.transform.localPosition = at;
-                    rod.transform.localScale = size;
-                    rod.transform.localRotation = turn;
-                    rod.GetComponent<MeshFilter>().sharedMesh = bar;
-                    rod.GetComponent<MeshRenderer>().sharedMaterial = wing.Frame.GetComponent<MeshRenderer>().sharedMaterials[0];
-                }
-                Rod(new Vector3(0, 0, side * deep), new Vector3(.024f, .45f, .024f), Quaternion.identity);
-                foreach (float end in new[] { -.4f, .4f }) Rod(new Vector3(0, end, side * (deep - .02f)), new Vector3(.02f, .022f, .02f), Quaternion.Euler(90, 0, 0));
             }
             grip.OnGrab += hand => Take(wing, hand);
             grip.OnDrop += hand => Leave(wing, hand);
@@ -120,6 +102,9 @@ namespace RetubedCoop
         private void Take(Wing wing, InteractionHand hand)
         {
             if (!hand || !On) return;
+            // Align the closing fingers at the palm's actual height along the seam.
+            var point = hand.grabInfo.grabPoint;
+            if (point && point.transform.IsChildOf(wing.Handle.transform)) point.AlignShapeOffset(hand.animator);
             wing.At = wing.Goal = Along(wing, wing.transform.position);
             held[hand] = (wing, Along(wing, Palm(hand)) - wing.At);
             Grabbed++;
@@ -247,7 +232,11 @@ namespace RetubedCoop
             foreach (var door in All)
             {
                 if (!door.Door) continue;
-                if (!guest) Pullers(door);
+                if (!guest)
+                {
+                    Pullers(door);
+                    if (door.NoButton && door.WaitingUntil > Time.time && door.NextBash <= Time.time) TryBash(door);
+                }
                 bool moves = Moves(door);
                 if (moves && !door.Moved && door.Wings.Length > 0 && door.Door is DoorSlidingPhysical) Unblock(door.Door);
                 door.Moved = moves;
@@ -283,66 +272,126 @@ namespace RetubedCoop
 
         // ---- The button
 
-        private static Vector3 ButtonAt(Leaves door) => door.Button.transform.TryGetComponent<Collider>(out var shape) ? shape.bounds.center : door.Button.transform.position;
-
         private static bool ButtonHit(DoorControlButton __instance, in Footlong.Ballistics.HitSummary __0)
         {
             var doors = Active;
-            if (doors == null || !doors.On || !(doors.Of(__instance.door) is { } door) || door.Button != __instance) return true;
-            if (door.NoButton) return false;
-            if (doors.guest || __0.Hits.Length == 0) return true;
-            door.ButtonHurt += __0.TotalEnergy;
-            if (door.ButtonHurt < ButtonHolds) return true;
-            doors.LoseButton(door, __0.AverageVelocity);
+            if (doors == null || !doors.On || doors.Of(__instance.door) is not { } door) return true;
+            doors.Prepare(door);
+            if (!door.Button || door.Wings.Length == 0 || !doors.Whole(door)) return MayPress(__instance);
+            // Guest rounds are replayed on the host. Never turn a local hit into a Press.
+            if (!doors.guest && !door.NoButton && __0.Hits.Length > 0 && __0.TotalEnergy > 0)
+                doors.LoseButton(door, __instance.transform.position);
             return false;
         }
 
-        internal void LoseButton(Leaves door, Vector3 way)
+        internal void LoseButton(Leaves door, Vector3 at)
         {
             if (door.NoButton || !door.Button) return;
-            DropButton(door, way, true);
-            TellButton(door, way);
+            DropButton(door, at, true);
+            TellButton(door, at);
         }
 
-        // Without it the door only moves by hand.
-        private void DropButton(Leaves door, Vector3 way, bool seen)
+        private static byte[] zap;
+        private static byte[] ShortCircuit()
+        {
+            var samples = new float[Rate / 3];
+            var noise = new System.Random(82);
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = (float)i / Rate;
+                float arc = Mathf.Sin(6.283185f * (2300 - 3200 * t) * t);
+                float burst = Mathf.Exp(-14 * t) + (t > .095f ? .65f * Mathf.Exp(-25 * (t - .095f)) : 0);
+                samples[i] = burst * (.36f * Mathf.Sign(arc) + .55f * (float)(2 * noise.NextDouble() - 1));
+            }
+            return GameSound.Pcm(samples);
+        }
+
+        private void DropButton(Leaves door, Vector3 at, bool seen)
         {
             door.NoButton = true;
-            var root = door.Button.transform;
-            foreach (var shape in root.GetComponentsInChildren<Collider>(true)) shape.enabled = false;
-            foreach (var look in root.GetComponentsInChildren<MeshRenderer>(true))
+            var controls = door.Controls.Append(door.Button).Where(b => b).Distinct().ToArray();
+            if (seen)
             {
-                if (seen && look.enabled && look.TryGetComponent<MeshFilter>(out var form) && form.sharedMesh)
-                {
-                    var piece = new GameObject("Co-op door button", typeof(BoxCollider), typeof(Rigidbody), typeof(Piece)) { layer = loose };
-                    var shown = new GameObject("Shape", typeof(MeshFilter), typeof(MeshRenderer));
-                    shown.transform.SetParent(piece.transform, false);
-                    piece.transform.SetPositionAndRotation(look.transform.position, look.transform.rotation);
-                    piece.transform.localScale = look.transform.lossyScale;
-                    shown.GetComponent<MeshFilter>().sharedMesh = form.sharedMesh;
-                    shown.GetComponent<MeshRenderer>().sharedMaterials = look.sharedMaterials;
-                    var box = piece.GetComponent<BoxCollider>();
-                    box.center = form.sharedMesh.bounds.center; box.size = form.sharedMesh.bounds.size * .9f;
-                    var body = piece.GetComponent<Rigidbody>();
-                    body.mass = 1.5f;
-                    Litter(body);
-                    body.linearVelocity = way.normalized * 2.5f + Vector3.up;
-                    body.angularVelocity = UnityEngine.Random.insideUnitSphere * 6;
-                    debris.Add((body, false));
-                }
-                look.forceRenderingOff = true;
+                var struck = controls.OrderBy(b => (b.transform.position - at).sqrMagnitude).First();
+                var place = new GameObject("Door short circuit");
+                place.transform.position = struck.transform.position;
+                Object.Destroy(place, 2);
+                GameSound.Play(zap ??= ShortCircuit(), Rate, 1, place.transform, 1);
+                var sparks = place.AddComponent<ParticleSystem>();
+                sparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = sparks.main;
+                main.loop = false;
+                main.gravityModifier = 1.4f;
+                main.maxParticles = 24;
+                var emission = sparks.emission;
+                emission.enabled = false;
+                var render = sparks.GetComponent<ParticleSystemRenderer>();
+                var source = struck.GetComponentInChildren<ParticleSystemRenderer>(true);
+                if (source) render.sharedMaterial = source.sharedMaterial;
+                render.renderMode = ParticleSystemRenderMode.Stretch;
+                render.velocityScale = .035f;
+                render.lengthScale = 1;
+                sparks.Play();
+                for (int i = 0; i < 24; i++)
+                    sparks.Emit(new ParticleSystem.EmitParams { startColor = i % 2 == 0 ? Color.white : Color.cyan,
+                        startSize = .015f, startLifetime = UnityEngine.Random.Range(.08f, .35f),
+                        velocity = UnityEngine.Random.insideUnitSphere * 4 + Vector3.up }, 1);
+                if (!guest) Noise(place.transform.position, 14);
             }
-            Debug.Log($"[Doors] {door.Door.name} has lost its button.");
+            foreach (var button in controls)
+            {
+                foreach (var shape in button.GetComponentsInChildren<Collider>(true)) shape.enabled = false;
+                foreach (var look in button.GetComponentsInChildren<MeshRenderer>(true)) look.forceRenderingOff = true;
+            }
+            Debug.Log($"[Doors] {door.Door.name} lost {controls.Length} controls.");
         }
 
-        private static bool MayPress(DoorControlButton __instance) => Active == null || !Active.On || !(Active.Of(__instance.door) is { NoButton: true } door) || door.Button != __instance;
+        internal static bool MayPress(DoorControlButton __instance) => Active == null || !Active.On ||
+            !__instance.door || Active.Of(__instance.door) is not { NoButton: true };
 
-        // Enemies pull it open.
+        // Native navigation and raid bots both call AgentOpen while waiting at the link.
         private static bool AgentOpens(Door __instance)
         {
-            if (Active == null || !Active.On || !(Active.Of(__instance) is { NoButton: true })) return true;
-            if (!__instance.IsLocked) __instance.Open();
+            var doors = Active;
+            if (doors == null || !doors.On || doors.Of(__instance) is not { NoButton: true } door) return true;
+            if (!doors.guest && !__instance.IsOpen && doors.Whole(door))
+                door.WaitingUntil = Time.time + 2.1f;
             return false;
+        }
+
+        // The navigation link retries every two seconds. Only strike while a living
+        // NPC is actually within reach. Its physics links can be detached from the AI root.
+        private void TryBash(Leaves door)
+        {
+            door.NextBash = Time.time + .2f;
+            var manager = Singleton<AIManager>.I;
+            if (!manager || !Whole(door) || door.Door.IsOpen) { door.WaitingUntil = 0; return; }
+            var center = door.Door.transform.position + Vector3.up;
+            foreach (var npc in manager.sosigs)
+            {
+                if (!npc || !npc.isActiveAndEnabled || npc.Dead || !npc.body || !npc.body.FullyInControl) continue;
+                var torso = npc.body.links[2].transform;
+                var delta = center - torso.position;
+                if (delta.sqrMagnitude > 4 || Mathf.Abs(delta.y) > 1.1f) continue;
+                var way = delta.normalized;
+                if (torso.TryGetComponent<Rigidbody>(out var chest) && !chest.isKinematic)
+                    chest.AddForce(way * 1.8f, ForceMode.VelocityChange);
+                Bash(door, way);
+                return;
+            }
+        }
+
+        private void Bash(Leaves door, Vector3 way)
+        {
+            var wing = door.Wings.FirstOrDefault(w => w && !w.Fallen);
+            if (!wing) return;
+            door.NextBash = Time.time + .85f;
+            var at = door.Door.transform.position + Vector3.up;
+            Crack(at, false, 3);
+            Noise(at, 24);
+            Tell(Say(Bashed, to => to.Write((ushort)door.Index)));
+            HitFrame(door, wing, 2800, way);
+            Debug.Log($"[Doors] NPC struck {door.Door.name} at {Time.time:F2}, frame damage {door.FrameHurt:F0} J.");
         }
 
         // The button works from wherever somebody has left the door.

@@ -103,7 +103,7 @@ namespace RetubedCoop
             }
             if (now < nextTrail || !player || !player.Head) return;
             nextTrail = now + 300;
-            if (guest && CampaignTravel.InPlaceEnabled) campaign?.RememberScene(session, shared, now);
+            if (guest && KeepLanMap) campaign?.RememberScene(session, shared, now);
             if ((guest ? appliedPhase : local.Phase) == Life.Standing && takeover == null) trail.Note(player.Head.position);
             foreach (var track in session.Tracks.Values) if (track.Latest.Head is var head && (head.X != 0 || head.Z != 0)) trail.Note(At(head));
         }
@@ -205,9 +205,12 @@ namespace RetubedCoop
             };
             if (NavMesh.SamplePosition(player.Head.position + Vector3.down * 1.5f, out var floor, 3, NavMesh.AllAreas)) going.Feet = floor.position;
             Debug.Log($"[Raid] {why} {heirs.Count} still inside, this PC is number {rank + 1} to run the {what}. Health {going.Health:F0} at {going.Feet:F1}.");
-            var continuation = !internet && privateRoom == null && rank < heirs.Count &&
-                OwnSaves.Active && CampaignTravel.InPlaceEnabled
-                ? campaign.CapturePopulation(session, items) : null;
+            CampaignTravel.Continuation continuation = null;
+            if (KeepLanMap && rank < heirs.Count)
+            {
+                try { continuation = campaign.CapturePopulation(session, items); }
+                catch (Exception error) { Debug.LogWarning("[InPlace] Capture failed, reloading through the Hub. " + error); }
+            }
             try { LostHostGuard.Begin(); }
             catch (Exception error) { Logger.LogWarning("Could not guard the outgoing facility. " + error.Message); }
             card = plan.Room(plan.Round + 1, internet);

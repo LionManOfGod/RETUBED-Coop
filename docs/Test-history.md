@@ -2,12 +2,20 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
-## 0.57.0 development build, local desktop trials
+## 0.57.0, protocol 108.1
 
-- Use RETUBED_COOP_TRIAL_INPLACE=1 with CheckOwnSaves.ps1 and the levelhost, levellost, levelthree and takeover scenarios. The tests compare the actual Facility instance before and after migration. Use RETUBED_COOP_TRIAL_INPLACE=fallback with levelhost to force and verify a reload.
+- The offline suite passed all 204 checks. The automatic LAN handoff and reload tests used disposable desktop profiles on v200609. The three-player campaign and two-player fallback logs included the known base-game scene error during travel.
+- Three players (release57-levelthree) kept the loaded level on host change in 2 seconds. The third stayed down for 65 seconds and revived at 1 HP, 0.35 m from the feet on clear ground. An earlier reload trial stood at the exact footprint. Forced failure (release57-levelhost) recovered through the Hub in 19 seconds and progressed to level 3.
+- The raid (release57-takeover) continued in 2 seconds with all five squads represented. The survivor kept their pistol and position. The game restored 69 of 73 loose records and kept 160 unseen rolls. Four dropped clubs had no match.
+- Two-player doors (release57b-doors, seed 5, both simulated headsets at 1.83 m) passed in 151 seconds. Both players slid and ran through doors. The test covered late join, glass, penetration, 8,000 J across both halves, sleeping frame struck by a bullet, button shot, three NPC strikes, two-player lock and alarm. An earlier run caught a stale NPC reference when restarting the test bot. The rerun removed destroyed entries in the trial setup before resuming combat.
+- Physical headset poses, audible zap quality, independent PC connections and exact enemy equipment after migration remain unverified.
+
+### Earlier 0.57.0 development trials
+
+- The earlier opt-in trials used CheckOwnSaves.ps1 for levelhost, levellost, levelthree and takeover. LAN handoff now runs automatically. Set RETUBED_COOP_TRIAL_INPLACE=fallback only for the forced reload test. The tests compare the actual Facility instance before and after migration. Use RETUBED_COOP_TRIAL_INPLACE=fallback with levelhost to force and verify a reload.
 - The two-player campaign, sudden host loss, three-player campaign and raid tests passed on disposable profiles during development. Campaign transfers resumed in about two seconds after detection. The three-player test waited over 65 seconds, transferred a downed teammate, revived them at 1 HP, advanced to level 3 and returned to the Hub. Sudden loss recovered 38 guard records and 72 loose records. Forced fallback took 19 seconds and continued through level 3.
 - In the final raid test the survivor kept the facility, position, squad, 60 HP and one pistol. All five squads were represented. The host matched 69 of 73 loose records, kept 160 unobserved rolls, and omitted four unmatched enemy clubs. No claim of exact item or enemy parity. Door damage retention, card readers, the alarm timer, multi-PC and headset behavior still need dedicated checks.
-- Two independent tests of echo removal passed locally, one with synthetic speech and one with packaged speech. The released 0.56.0 and 0.55.0 tags both failed the synthetic earphone check on GitHub. The fix is local to this development build.
+- Two independent tests of echo removal passed locally, one with synthetic speech and one with packaged speech. The released 0.56.0 and 0.55.0 tags both failed the synthetic earphone check on GitHub. The fix is included in 0.57.0.
 
 ## 0.56.0, protocol 108.1 (2026-12-31)
 
