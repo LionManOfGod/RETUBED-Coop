@@ -48,6 +48,7 @@ param(
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
     # Item sharing, a dishonest host, friendly fire and the raid on the facility's screen.
     [switch]$Share,
+    [switch]$Disconnects,
     # One player looks at and then uses the other's stash and vendo.
     [switch]$Stations,
     # Both games meet through Epic's real servers. Changes this Windows user's Epic device identity.
@@ -80,6 +81,13 @@ $mods = Join-Path $Root 'recompdata\mods\BepInEx'
 if (!$Alongside -and (Get-Process RETUBED -ErrorAction SilentlyContinue | Where-Object Path -eq "$game\RETUBED.exe")) { throw 'Close the game first.' }
 $lab = Join-Path $project 'build\lab'
 $loader = Join-Path $lab ($Extras ? 'ExtrasLoader\BepInEx' : 'OwnLoader\BepInEx')
+if ($Disconnects) {
+    if ($Raid -ne 'levelhost' -or $Epic -or $Alongside -or $Extras -or $env:RETUBED_LAB_PLUGINS) {
+        throw 'Use -Disconnects with -Raid levelhost in the isolated local pair only.'
+    }
+    $loader = Join-Path $lab 'DisconnectLoader\BepInEx'
+    $markers = (New-Item -ItemType Directory -Path "$lab/disconnect-$([guid]::NewGuid())").FullName
+}
 New-Item -ItemType Directory -Force "$loader\core","$loader\plugins" | Out-Null
 Copy-Item "$mods\core\*.dll" "$loader\core" -Force
 $names = foreach ($mod in Get-ChildItem "$mods\plugins" -Directory | Where-Object { !$Extras -or $_.Name -eq 'LionManOfGod-LionMan_Coop' }) {
@@ -91,6 +99,12 @@ if ($env:RETUBED_LAB_PLUGINS) { Copy-Item "$env:RETUBED_LAB_PLUGINS\*" "$loader\
 $own = Join-Path $loader 'plugins\LionManOfGod-LionMan_Coop'
 New-Item -ItemType Directory -Force $own | Out-Null
 Copy-Item "$project\build\RetubedCoop.dll","$project\build\Concentus.dll","$project\build\Voices" $own -Recurse -Force
+if ($Disconnects) {
+    $refs = Get-ChildItem "$game/RETUBED_Data/Managed/*.dll","$mods/core/BepInEx.dll","$mods/core/0Harmony.dll","$own/RetubedCoop.dll" |
+        ForEach-Object { "-r:$($_.FullName)" }
+    & "$Root/app/dotnet/dotnet.exe" "$Root/app/tools/roslyn/tasks/net6.0/bincore/csc.dll" -nologo -target:library -nostdlib "-out:$loader/plugins/DisconnectTest.dll" @refs "$project/scripts/DisconnectTest.cs"
+    if ($LASTEXITCODE) { throw 'Could not compile the disconnect trial.' }
+}
 if ($Epic) { Copy-Item "$project\build\EOSSDK-Win64-Shipping.dll" $own -Force }
 if ($Extras) {
     New-Item -ItemType Directory -Force "$loader\config" | Out-Null
@@ -141,6 +155,7 @@ $runs = foreach ($role in $roles) {
     if ($env:RETUBED_COOP_TRIAL_INPLACE -eq 'fallback') { $info.Environment['RETUBED_COOP_TRIAL_INPLACE'] = $env:RETUBED_COOP_TRIAL_INPLACE }
     if ($env:RETUBED_COOP_TRIAL_HITCH) { $info.Environment['RETUBED_COOP_TRIAL_HITCH'] = $env:RETUBED_COOP_TRIAL_HITCH }
     if ($env:RETUBED_COOP_TRIAL_CENSUS) { $info.Environment['RETUBED_COOP_TRIAL_CENSUS'] = $env:RETUBED_COOP_TRIAL_CENSUS }
+    if ($Disconnects) { $info.Environment['RETUBED_COOP_AUTO_DIR'] = $markers }
     $info.Environment['RETUBED_COOP_TRIAL_OWNSAVE'] = $role
     if ($RestLeaves) { $info.Environment['RETUBED_COOP_TRIAL_RESTLEAVE'] = $RestLeaves }
     if ($Squad) { $info.Environment['RETUBED_COOP_TRIAL_BOTS'] = $Squad }
@@ -244,7 +259,8 @@ foreach ($run in $runs) {
     if ($RestLeaves) { $wanted = if ($run.Role -like "*$RestLeaves") { "PASS $($run.Role) left alone" } else { "PASS $($run.Role) went on alone" } }
     if ($Network) { $wanted = 'PASS solo falls back to LAN','PASS solo types a name','PASS solo makes a friend code','PASS solo hosts on Tailscale by default' }
     if ($Raid) {
-        $wanted = if ($Raid -eq 'rates') { if ($run.Role -eq 'host') { 'measured the guns' } }
+        $wanted = if ($Disconnects) { 'sustained fire and second level' }
+        elseif ($Raid -eq 'rates') { if ($run.Role -eq 'host') { 'measured the guns' } }
         elseif ($Raid -in 'cost','squadcost') { if ($run.Role -eq 'host') { 'measured the frames' } }
         elseif ($Raid -eq 'rescue') { 'locked up in the raid','in the own save after the raid' }
         elseif ($Raid -eq 'runs') { 'went through all levels with everybody rescued' }

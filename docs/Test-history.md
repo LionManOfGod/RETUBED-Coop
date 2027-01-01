@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Disconnect reports on 0.57.4
+
+N1.12 and N1.13 passed on desktop on 2027-01-01. Neither #5 nor #6 reproduced in two local desktop processes using the published 0.57.4 DLL. These results do not identify a fixing commit.
+
+- 134201 and 134213 used a fresh paired campaign with the next-level trial. Both reached the next facility, verified the chest rig, pistol, magazine, suppressor and hand carry, and agreed on 30 actors.
+- 140054 and 140104 used another pair with the lab-only DisconnectTest driver. A fixed desktop rifle used native full-auto trigger input. Each player fired 30 rounds alone, then both fired two 30-round strings together. Both moved at intermission, used the Continue countdown and entered the same 22-room Offices layout AA748995. Both fired 30 more rounds there. The host received all 120 guest requests and the guest received all 120 acknowledgments. The guest logged 45 to 46 ms waits during sustained fire and 353 ms near level loading. No disconnect, timeout, crash or top-level exception occurred. Both logged 1.83 m and the solo checks preserved all 78 entries.
+
+The driver counts accepted messages. It does not measure every remote animation or hit. No physical headset or internet session was run. Further reproduction work stopped at the user's request.
+
 ## Co-op 0.57.4 candidate
 
 On 2027-01-01 the compatibility and regression suite passed in 285 seconds. The v200609 package contained the same DLL 92C06EB7659499FAA2AEB050EA296FC5CFCFBFF58B032347550FF2536D5D6EBA. A paid guest restart kept eight private items with one debit (132515, 132527 and 132639). The faster host trial kept Hunter and Scavenger separate and continued the same facility on the leader after departure (132723 and 132733). Each desktop process loaded Multiplayer once at 1.83 m with no top-level exceptions. Both trials passed isolation across 78 entries. The install, rollback and reinstall rehearsal and local installation matched all 23 files.
