@@ -2,6 +2,15 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Co-op 0.57.2 candidate
+
+On 2027-01-01 the compatibility and regression suite passed in 285 seconds. The release DLL SHA256 was FFEDB0D6A2D7620B5044F94CF8E9E34C328EC751363057B21672AE965BBB5BE8. The package matched that DLL. An isolated installation, rollback to 0.57.1 and repeat installation reproduced all 23 files each time. Only the plugin and versioned manifest changed. The network packet layout is unchanged.
+
+- The [N1.05 desktop run](#downed-return-after-layout-refusal) repeated with 102534, 102546, 102658 and 102803. The reader refused 3598A405 and rejoined with 3598A404. Both sides matched 17 enemies, two objectives and eight gear tokens with input disabled.
+- N1.11 passed the candidate control with `./tests/CheckHandReturn.ps1`, host 102848, buyer 102900 and new process 102943. With shortened startup waits the buyer returned after 24,979 ms. The same right-hand purchase, item 47 at epoch 1, rebound 733 ms after signed return. Opening the hand released it once at epoch 2. Balances were 10 and 20 and the private pistol and spares were retained. The separate L6 controller comparison remains open.
+
+All seven processes loaded one plugin at 1.83 m. Both solo guards verified 78 entries across two roots. These were desktop checks with disposable saves.
+
 ## Downed return after layout refusal
 
 N1.05 passed on desktop on 2027-01-01 with `./tests/ShuffledGuestRestart.ps1 -CompletedProfile 7f63a018-e803-4696-9377-e9df3474be62 -SecondFacility -InfectedStarter Host -Downed -Mismatch`. Host 101525, original guest 101538, rejected guest 101650 and successful retry 101754 all loaded one plugin at 1.83 m. SHA256 70AF9AC4D2D87A8BC6BCBB18A4649FD1F1EBCD856D98F27FD41A3E458B4D0C8A. Solo guard preserved 78 entries across two roots. The previous run on host 101029 ended before the reader verified its board. The host now waits for a readiness marker from the isolated reader.
