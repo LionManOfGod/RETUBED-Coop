@@ -67,7 +67,7 @@ namespace RetubedCoop
             var template = Utils.RefId(order.procGenTemplate).RefId;
             var assignment = manager.SaveData.TransientWorkOrdersProcTemplate.Single(a => a.template.RefId == template);
             string receipt = Receipt(assignment);
-            Save(0, true); // Durable before the first account is credited.
+            if (!Save(0, true)) throw new IOException("Cannot save the assignment receipt before payout.");
             return "generated/" + receipt;
         }
 
@@ -323,6 +323,24 @@ namespace RetubedCoop
         // Unity invokes OnApplicationQuit before destroying the plugin. The
         // second callback can run after the native flag manager has gone.
         private bool quitAttempted, quitSaved;
+        private long retryReturn;
+
+        // Reopening creates a new session from disk. Keep the live manager
+        // until its final snapshot has actually replaced the previous file.
+        internal bool TrySaveReturn(long now)
+        {
+            if (!active || quitSaved) return true;
+            if (now < retryReturn) return false;
+            if (!Save(now,true))
+            {
+                retryReturn = now + 2000;
+                Debug.LogWarning("[Orders] Waiting for host task storage before reopening the Hub.");
+                return false;
+            }
+            if (retryReturn != 0) Debug.Log("[Orders] Host task checkpoint saved after retry.");
+            quitSaved = true;
+            return true;
+        }
 
         internal void SaveFinal(long now, bool quitting)
         {
@@ -348,7 +366,7 @@ namespace RetubedCoop
 
         public bool Save(long now, bool force = false)
         {
-            if (!active || prepared != null || (!force && now < next)) return false;
+            if (!active || prepared != null || (!force && (retryReturn != 0 || now < next))) return false;
             // Never persist task removal ahead of its reward. Regular retries
             // run on the host tick. Travel, disconnect and shutdown try once more.
             if (storage.RewardsUnsaved && (!force || !storage.FlushRewards())) return false;
@@ -362,11 +380,19 @@ namespace RetubedCoop
                 .Select(a => rolls.TryGetValue(a,out var roll) ? roll : null).ToArray();
             ISaveComponent pending = snapshot;
             pending.Initialize(manager.SaveData.Scope, path + ".pending");
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            pending.SaveToFile();
-            string destination = path + OrderCheckpoint.Extension;
-            if (File.Exists(destination)) File.Replace(pending.FilePath, destination, destination + ".bak");
-            else File.Move(pending.FilePath, destination);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                pending.SaveToFile();
+                string destination = path + OrderCheckpoint.Extension;
+                if (File.Exists(destination)) File.Replace(pending.FilePath, destination, destination + ".bak");
+                else File.Move(pending.FilePath, destination);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("[Orders] Task checkpoint deferred after " + error.GetType().Name);
+                return false;
+            }
             return true;
         }
     }

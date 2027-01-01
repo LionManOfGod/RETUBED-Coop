@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Task storage outage during extraction
+
+C2.11 passed on January 1, 2027 with `./tests/CheckTaskOutage.ps1` on a post-0.57.2 desktop build (SHA256 E0B5E9E30496BF7A903022AE22FAB2EE64EF099B8C7D8CE3EA113DF4C136C1BE). Host 111107 kept the prior readable WorkOrders file byte-identical while a read handle denied replacement from the first facility through the Hub return. Guest 111119 closed its socket after the first blocked Hub save and stayed disconnected for two more failures. The pending native save held exactly one completion of wo_017. After the handle closed the host installed one completion before the guest reconnected. Both players received the 100 XP payment once.
+
+Reopens 111246/111258 and 111327/111340 each found a single receipt per account for wo_014 and wo_017. Both account files, spending records and run history stayed byte-identical. All six processes loaded the mod at 1.83 m with no exceptions. All 78 solo save entries were unchanged. The host stayed running until storage recovered. This does not establish recovery after a simultaneous loss of power.
+
+The independent `./tests/PayoutRestart.ps1 -BlockJournal` control passed on the same build. Host/guest 111438/111450 left one payment record. Fresh processes 111519/111532 recovered it once, retained the assignment ID and filters, advanced the guest contribution from 1/4 to 2/4 and paid the next assignment once. All four logs showed 1.83 m and no exceptions. Both solo roots matched.
+
 ## Repeat campaign rewards
 
 C5.03 passed. Desktop checks on January 1, 2027 use independent copies of the same default victory as C3.90 and N1.09. Each second reopen starts from the first reopen.

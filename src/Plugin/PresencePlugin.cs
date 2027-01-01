@@ -455,6 +455,10 @@ namespace RetubedCoop
         // route bound to this exact destination, never the retired socket or scope.
         private (IPAddress Address,IPEndPoint Host,Guid Key,HubManager Hub,int Scene)? pendingShopReturn;
 
+        // Disposable pair only. The watcher requests an actual socket closure
+        // after a failed save and holds reconnection across further retries.
+        private (IPAddress Address,IPEndPoint Host,Guid Key,string Gate,long Until)? taskReconnect;
+
         private void ReopenHub(long now)
         {
             // Let the destination finish activating before observing a later
@@ -466,6 +470,20 @@ namespace RetubedCoop
                 hub = UnityEngine.Object.FindFirstObjectByType<HubManager>();
                 if (!hub || hub.gameObject.scene != SceneManager.GetActiveScene()) return;
             }
+            if (!guest && !session.Sandbox && orders != null && !orders.TrySaveReturn(now))
+            {
+                message = "Waiting to save host tasks. Check storage and keep the game open.";
+                return;
+            }
+            string gate = null;
+            if (guest && smoke && pair && !menu && launchId != Guid.Empty &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TASK_OUTAGE") == launchId.ToString("D"))
+            {
+                if (!FieldVendos.TrialProfile("Guest") || !IPAddress.IsLoopback(session.HostEndpoint.Address))
+                    throw new InvalidOperationException("Expected a disposable task outage guest.");
+                gate = Path.Combine(Environment.GetEnvironmentVariable("RETUBED_COOP_DATA"), "task-disconnect");
+                if (!File.Exists(gate)) return;
+            }
             sandboxReturn = session.Sandbox;
             successfulReturn = session.Extracted;
             if (guest && !session.Sandbox) TakenItems.EndRun(session.Extracted || GotOut(session.LocalId));
@@ -475,6 +493,12 @@ namespace RetubedCoop
             waitingForRaid = guest && session.Raid;
             bool meets = Meets, follows = guest && session.WentAhead;
             StopSession();
+            if (gate != null)
+            {
+                taskReconnect = (address,endpoint,key,gate,now+30000);
+                Logger.LogInfo("[Orders] Guest socket closed during pending task save.");
+                return;
+            }
             if (meets) { StartMeeting(follows); return; }
             if (LeaveMatch(successfulReturn)) { LeaveAfterRun(); return; }
             if (menuShops && !HubShopRuntime.DrainStopped())
@@ -651,6 +675,14 @@ namespace RetubedCoop
                     session.DisconnectHub();
                     StopSession();
                     message = "Save changed. Host or join again.";
+                    return;
+                }
+                if (taskReconnect is { } held)
+                {
+                    if (now >= held.Until) throw new TimeoutException("Guest waiting for host task storage.");
+                    if (!File.Exists(held.Gate + ".resume")) return;
+                    taskReconnect = null;
+                    OpenReturnRoute(now,held.Address,held.Host,held.Key);
                     return;
                 }
                 if (HandleShopReturn(now)) return;
