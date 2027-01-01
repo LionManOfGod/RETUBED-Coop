@@ -305,6 +305,8 @@ foreach ($run in $runs) {
         $wanted = if ($run.Role -eq 'guest') { 'kept what it put down','got a stolen item back','kept the item in its hand','sees the host''s friendly fire setting','kept its gear on','shared what it put down in the raid','put a found pistol back for everybody' }
             else { 'saw nothing the guest keeps','hurts nobody with friendly fire off','hurts a friend with it on','started a raid from the facility screen','has the found pistol in the room again' }
         $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
+        if ($run.Role -eq 'host') { $wanted += 'PASS raid Continue and Scavenger selection.', 'PASS a late shot at a running enemy' }
+        else { $wanted += 'PASS guest Scavenger on panel wake.' }
     }
     if ($Stations) {
         $wanted = if ($run.Role -eq 'guest') { 'may only look until the host allows more','took an item out of the host''s stash','put it back','lost what the host took back','stash gave up what the host took back','bought an upgrade for the host','spawned an item at the host''s vendo','saw friendly fire count down and go off','finished with stored=' }

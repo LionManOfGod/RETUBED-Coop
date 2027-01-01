@@ -26,6 +26,7 @@ namespace RetubedCoop
         private void AttachRaidScreen()
         {
             if (!OwnSaves.Active) return;
+            RaidScreen.Busy = () => RaidBusy;
             RaidScreen.Problem = RaidProblem;
             RaidScreen.Kind = KindText;
             RaidScreen.Choice = ChoiceText;

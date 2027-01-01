@@ -161,6 +161,7 @@ namespace RetubedCoop
             var panel = FindObjectsByType<FacilityPanel>(FindObjectsInactive.Include, FindObjectsSortMode.None).First();
             for (var part = panel.transform; part; part = part.parent) part.gameObject.SetActive(true);
             RaidScreen.Attach(panel).Choose();
+            RaidScreen.Shown.TrialSelect();
             panel.GoToFacility();
             return panel;
         }

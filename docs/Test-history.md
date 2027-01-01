@@ -8,6 +8,10 @@ C4.11 remains open. On 2027-01-01 two disposable desktop instances ran a seeded 
 
 Earlier guest build 4B94D61144ECD5D201A5A1097483C735610A9F7BA70AE5E7C2E7356DD3825F56 without Shuffle tested a different paid choice and insufficient funds. The host bought Maintenance for 1,000 in both runs. The guest selected Noisemaker, paid 2,000 and received 10 items (115412 / 115424). With an empty wallet the same selection fell back to Scavenger with 8 items (115811 / 115823). All three runs passed solo isolation across 78 entries. Repeat on separate PCs with headsets and check the remaining cases in [the facility plan](Remaining-work.md#facility-screen-and-individual-loadouts).
 
+On 2027-01-01 the lobby PvP run with build E1979F96704F101E529537A64EDB36D796EAF7FD6284AB6CC4398D3DC42F534C passed CheckOwnSaves -Share in 137 seconds (host 121240 and guest 121250, both 1.83 m). The host chose pairs without bots. Continue alone left the lever locked. Selecting Scavenger enabled launch. The guest approached an inactive panel and saw Scavenger selected without a click. Both entered the raid and shared a found pistol. Both exited without exceptions, with 78 solo entries unchanged. The raid page has no campaign loot controls. Online matching, live headsets, raid paid kits and default isolation across mode switches still need verification.
+
+The earlier host 120621 log showed a delayed-shot failure even though the original script reported success. The probe now excludes lanes with an intervening enemy before measuring the selected runner. Live hit detection is unchanged. The script requires an explicit delayed-shot pass. Host 120936 and 121240 both measured a target at 3 m and a corrected miss below 0.01 m.
+
 ## Loose enemy melee weapons on LAN takeover
 
 On January 1, 2027, `./tests/CheckOwnSaves.ps1 -Raid takeover -Seconds 540` passed on disposable desktop host 114202 and guest 114212 with both headsets simulated at 1.83 m, no exceptions and build SHA256 5599093F1EC64438D446045F62497217B5F27C906C7F840A91A384E34AD06DD1. The new host kept the map and pistol and resumed in two seconds at the same position. All five squads were represented.

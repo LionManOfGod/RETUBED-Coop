@@ -43,10 +43,10 @@ namespace RetubedCoop
 
         private static void LeaveOptions() => active?.CloseOptions();
 
-        private static void CampaignOpened(FacilityPanel __instance, FacilityCampaignScreen ____campaignScreen)
+        private static void CampaignOpened(bool __runOriginal, FacilityPanel __instance, FacilityCampaignScreen ____campaignScreen)
         {
             var c = active;
-            if (c == null || c.client || c.scriptedOpen || c.Unattended || c.network.CampaignSeed.HasValue ||
+            if (!__runOriginal || c == null || c.client || c.scriptedOpen || c.Unattended || c.network.CampaignSeed.HasValue ||
                 (!OwnSaves.Active && !c.PaidTrial) || (c.smoke && !c.PaidTrial)) return;
             c.CloseOptions();
             c.hostScreen = ____campaignScreen;
@@ -105,7 +105,7 @@ namespace RetubedCoop
             foreach (var refresh in labels) refresh();
             var next = RaidScreen.Button(root,0,-h*.423f,w*.94f,h*.10f,OpenKits);
             next.text = "Continue";
-            continueButton = next.GetComponentInParent<Button>();
+            continueButton = next.transform.parent.GetComponent<Button>();
             Debug.Log($"[Loadout] Campaign settings={n}.");
         }
 

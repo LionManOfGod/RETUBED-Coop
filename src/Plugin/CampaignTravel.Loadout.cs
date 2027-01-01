@@ -49,6 +49,9 @@ namespace RetubedCoop
         private GameObject guestOverlay;
         private FacilityLoadout chosenKit;
         private FacilityCampaignScreen guestPanel;
+        private FacilityPanel guestFacility;
+        internal bool DefaultKitVisible => guestOverlay && guestOverlay.activeInHierarchy && guestKits != null &&
+            selectedGuestKit && selectedGuestKit == Scavenger(CampaignMode());
         private int showKitAt;
         private bool triedKit;
         private int kitPictureAt;
@@ -80,17 +83,27 @@ namespace RetubedCoop
                 !network.ProfilesReady || network.Tracks.Count == 0) return;
             if (!guestPanel)
             {
+                guestKits = null;
+                guestOverlay = null;
+                selectedGuestKit = null;
                 var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
                 if (!panel) return;
                 if (LoadoutTrial && FieldVendos.TrialProfile("Guest"))
                     for (var t = panel.transform; t; t = t.parent) t.gameObject.SetActive(true);
-                panel.GoToCampaignScreen();
+                guestFacility = panel;
+                if (panel.gameObject.activeInHierarchy) panel.GoToCampaignScreen();
                 Debug.Log($"[Loadout] Guest panel open={panel.gameObject.activeInHierarchy}.");
                 guestPanel = (FacilityCampaignScreen)AccessTools.Field(typeof(FacilityPanel),"_campaignScreen").GetValue(panel);
                 showKitAt = Time.frameCount + 3;
                 return;
             }
-            if (!guestPanel.isActiveAndEnabled || Time.frameCount < showKitAt) return;
+            if (!guestFacility || !guestFacility.isActiveAndEnabled || Time.frameCount < showKitAt) return;
+            if (!guestPanel.isActiveAndEnabled)
+            {
+                guestFacility.GoToCampaignScreen();
+                showKitAt = Time.frameCount + 3;
+                return;
+            }
             if (!guestOverlay) guestOverlay = (GameObject)AccessTools.Field(typeof(FacilityCampaignScreen),"_loadoutOverlay").GetValue(guestPanel);
             var overlay = guestOverlay;
             if (guestKits != null && selectedGuestKit) guestKits.Show(selectedGuestKit,selectedGuestKit.paid ? selectedGuestKit.cost : 0,AvailableMoney);
@@ -144,7 +157,8 @@ namespace RetubedCoop
             return hash == 0 ? 1 : hash;
         }
 
-        private static FacilityGameMode CampaignMode() => ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
+        internal static int KitBalance => active?.AvailableMoney ?? 0;
+        internal static FacilityGameMode CampaignMode() => ContentLoadManager.GetAssetsOfType<FacilityGameMode>()
             .Single(x => x.RefId.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign");
 
         // Host: the price comes from the host's own copy of the loadout.
@@ -179,7 +193,8 @@ namespace RetubedCoop
             if (loadoutUntil == 0)
             {
                 var mode = CampaignMode();
-                var picked = chosenKit && chosenKit.IsUnlocked() ? chosenKit : Scavenger(mode);
+                var kit = chosenKit ? chosenKit : RaidScreen.Pick;
+                var picked = kit && kit.IsUnlocked() ? kit : Scavenger(mode);
                 loadoutUntil = now;
                 if (LoadoutTrial)
                 {

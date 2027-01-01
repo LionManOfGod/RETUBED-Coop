@@ -27,7 +27,7 @@ namespace RetubedCoop
                 ? new PoseSession.LeverPull(PoseSession.Lever.Raid, (uint)squads | (RaidMode.WithBots ? WithBots : 0)) : default)) return true;
             network.NextRaid = squads;
             goNow |= atOnce;
-            try { Load(seed ?? BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0), false, 0); }
+            try { Load(seed ?? BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0), false, 0, kit: RaidScreen.Pick); }
             catch { network.NextRaid = PoseSession.RaidSquads.Off; throw; }
             finally { if (atOnce) goNow = false; }
             // The grinder takes over from here. Without it nothing was launched.

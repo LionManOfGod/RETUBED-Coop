@@ -128,6 +128,14 @@ namespace RetubedCoop
                     handovers.TrialGiveGear();
                     ShareNeed(asked == 1, "nobody can take anything");
                     Debug.Log("[OwnTrial] PASS guest kept its gear on.");
+                    var guestPanel = FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
+                    for (var t = guestPanel.transform; t; t = t.parent) t.gameObject.SetActive(true);
+                    InventoryStep(219, now, 600, "approaches the facility panel");
+                    break;
+                case 219:
+                    ShareNeed(campaign.DefaultKitVisible, "guest cannot see Scavenger after waking the screen");
+                    ShareRaidPicture(FindFirstObjectByType<FacilityPanel>(),"raid-guest.png");
+                    Debug.Log("[Loadout] PASS guest Scavenger on panel wake.");
                     InventoryStep(210, now, 0, "is ready for the raid");
                     break;
                 case 210:
@@ -239,13 +247,13 @@ namespace RetubedCoop
                     panel = FindFirstObjectByType<FacilityPanel>();
                     ShareRaidPicture(panel, "raid-modes.png");
                     ShareNeed(panel.GetComponentInChildren<RaidScreen>(true).TrialCard(), "the raid's card opens another page");
-                    ShareNeed(RaidScreen.Shown && RaidScreen.Shown.ReadyToGrind(), "the raid page is not ready: " + RaidProblem());
+                    ShareNeed(RaidScreen.Shown && !RaidScreen.Shown.ReadyToGrind(), "the raid page is not ready: " + RaidProblem());
                     raidKind.Value = RaidKind.PvE;
                     RaidScreen.NextKind(); RaidScreen.NextKind();
                     ShareNeed(raidKind.Value == RaidKind.Room, "the modes do not change");
                     raidKind.Value = RaidKind.Online;
                     raidBots.Value = true;
-                    foreach (var option in RaidScreen.Shown.GetComponentsInChildren<UnityEngine.UI.Button>()) option.onClick.Invoke();
+                    RaidScreen.NextKind(); RaidScreen.NextChoice();
                     ShareNeed(raidKind.Value == RaidKind.Room && !raidBots.Value && raidSquads == PoseSession.RaidSquads.Pairs, "the options do nothing");
                     raidBots.Value = false;
                     InventoryStep(228, now, 700, "chose the raid");
@@ -253,6 +261,8 @@ namespace RetubedCoop
                 case 228:
                     panel = FindFirstObjectByType<FacilityPanel>();
                     ShareRaidPicture(panel, "raid-page.png");
+                    RaidScreen.Shown.TrialSelect();
+                    ShareRaidPicture(panel, "raid-kit.png");
                     panel.GoToFacility();
                     ShareNeed(campaign.PanelGrinding || campaign.Counting, "the lever did nothing");
                     InventoryStep(229, now, 0, "pulled the lever");

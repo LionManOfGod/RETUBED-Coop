@@ -20,7 +20,13 @@ namespace RetubedCoop
         private static Harmony patch;
         private TMP_Text kind, choice, about, start;
         private FacilityPanel panel;
-        private GameObject card;
+        private GameObject card, settings, kits;
+        private Button next, free;
+        private readonly Dictionary<FacilityLoadout,Button> kitButtons = new Dictionary<FacilityLoadout,Button>();
+        private TMP_Text prompt;
+        private FacilityLoadout selected;
+        internal static FacilityLoadout Pick => Shown && Shown.kits && Shown.kits.activeSelf ? Shown.selected : null;
+        internal static Func<bool> Busy = () => false;
 
         // For trials: a real click on the card, with everything that listens to it. True if the raid's page is what the lever uses then.
         internal bool TrialCard()
@@ -136,10 +142,14 @@ namespace RetubedCoop
             back.anchorMax = Vector2.one;
             back.offsetMin = new Vector2(20, 20);
             back.offsetMax = new Vector2(-20, -72);
+            settings = back.gameObject;
             about = HubStyle.Label(back, 0, 208, 1340, 120, "", 32, HubStyle.Soft);
             kind = Button(back, -345, 40, 660, 120, () => { NextKind?.Invoke(); Write(); });
             choice = Button(back, 345, 40, 660, 120, () => { NextChoice?.Invoke(); Write(); });
-            var bar = HubStyle.Box(back, "Start", 0, -246, 1350, 64, new Color(0, .533f, 1, .255f));
+            var go = Button(back,0,-231,1350,84,OpenKits);
+            go.text = "Continue";
+            next = go.transform.parent.GetComponent<Button>();
+            var bar = HubStyle.Box(back, "Start", 0, -110, 1350, 64, new Color(0, .533f, 1, .255f));
             start = HubStyle.Label(bar.transform, 0, 0, 1330, 60, "", 36, Color.white);
         }
 
@@ -152,11 +162,78 @@ namespace RetubedCoop
             colors.normalColor = colors.selectedColor = new Color(.27f, .28f, .3f);
             colors.highlightedColor = new Color(.36f, .4f, .46f);
             colors.pressedColor = HubStyle.Accent;
+            colors.disabledColor = new Color(.16f,.17f,.18f);
+            colors.fadeDuration = 0;
             button.colors = colors;
             button.onClick.AddListener(press);
             var label = HubStyle.Label(box.transform, 0, 0, w - 30, h - 10, "", 40, Color.white);
             label.raycastTarget = false;
             return label;
+        }
+
+        private void OpenKits()
+        {
+            if (Busy()) return;
+            settings.SetActive(false);
+            selected = null;
+            if (kits) { kits.SetActive(true); RefreshCards(); Write(); return; }
+            var view = HubStyle.Box(transform,"Select loadout",0,-26,1380,610,HubStyle.Back).rectTransform;
+            kits = view.gameObject;
+            Button(view,-538,235,230,74,ShowSettings).text = "Back";
+            HubStyle.Label(view,0,235,710,76,"SELECT LOADOUT",42,Color.white,true);
+            var mode = CampaignTravel.CampaignMode();
+            int i = 0;
+            foreach (var entry in mode.GetLoadouts())
+            {
+                var kit = entry.GetAsset();
+                if (!kit) continue;
+                int price = kit.paid && mode.payForLoadouts ? kit.cost : 0;
+                var label = Button(view,(i%3-1)*446,96-i/3*163,428,148,() => {
+                    if (Busy() || !kit.IsUnlocked()) return;
+                    selected = kit;
+                    RefreshCards();
+                    Write();
+                });
+                label.fontSize = 34;
+                label.text = kit.IsUnlocked() ? kit.displayName + "\n" + (price > 0 ? price.ToString("N0") : "Free") : "Locked";
+                var b = label.transform.parent.GetComponent<Button>();
+                kitButtons[kit] = b;
+                b.interactable = kit.IsUnlocked();
+                if (kit.name == "FLoadout_0_Scavenger") free = b;
+                i++;
+            }
+            prompt = HubStyle.Label(view,0,-222,1320,114,"",33,Color.white);
+            Write();
+        }
+
+        private void RefreshCards()
+        {
+            foreach (var pair in kitButtons)
+            {
+                var colors = pair.Value.colors;
+                colors.normalColor = colors.selectedColor = pair.Key == selected
+                    ? new Color(.025f,.34f,.63f) : new Color(.27f,.28f,.30f);
+                pair.Value.colors = colors;
+            }
+        }
+
+        private void ShowSettings()
+        {
+            if (Busy() && kits && kits.activeSelf) return;
+            selected = null;
+            if (kits) kits.SetActive(false);
+            settings.SetActive(true);
+            Write();
+        }
+
+        internal void TrialSelect()
+        {
+            if (ReadyToGrind()) throw new InvalidOperationException("Raid ready before Continue.");
+            next.onClick.Invoke();
+            if (ReadyToGrind() || !free) throw new InvalidOperationException("Missing raid loadout gate.");
+            free.onClick.Invoke();
+            if (!selected) throw new InvalidOperationException("Raid selection failed.");
+            Debug.Log("[Loadout] PASS raid Continue and Scavenger selection.");
         }
 
         internal void Choose()
@@ -174,6 +251,7 @@ namespace RetubedCoop
         {
             gameObject.SetActive(true);
             Shown = this;
+            ShowSettings();
             Part<TMP_Text>(panel, "_titleText").text = "Raid";
             Write();
         }
@@ -191,11 +269,19 @@ namespace RetubedCoop
             kind.text = Kind();
             choice.text = Choice();
             about.text = About();
-            start.text = Problem() ?? Status() ?? "PULL LEVER TO BEGIN";
+            start.text = Problem() ?? Status() ?? "";
+            var bar = start.transform.parent.gameObject;
+            if (bar.activeSelf != (start.text.Length > 0)) bar.SetActive(start.text.Length > 0);
+            if (prompt && kits.activeSelf)
+                prompt.text = Problem() ?? Status() ?? (!selected ? "Choose a loadout to enable the lever." :
+                    selected.displayName + (Affordable ? "    •    Pull the lever to begin." : "    •    Not enough funds."));
+
         }
 
         // Never asked for: the lever goes through Launch.
         public override FacilityRun.Config GetConfig() => null;
-        public override bool ReadyToGrind() => Problem() == null;
+        private bool Affordable => selected && (!selected.paid || selected.cost <= CampaignTravel.KitBalance);
+        public override bool ReadyToGrind() => kits && kits.activeSelf && selected && selected.IsUnlocked() &&
+            (Affordable || Busy()) && Problem() == null;
     }
 }

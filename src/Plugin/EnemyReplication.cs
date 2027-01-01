@@ -226,9 +226,24 @@ namespace RetubedCoop
                 var aim = Vector3.Cross(way.normalized, Vector3.up);
                 var from = old - aim * 3;
                 if (Physics.Linecast(from, from + way, Physics.DefaultRaycastLayers & ~(1 << 11 | 1 << HeldSolid.Layer), QueryTriggerInteraction.Ignore)) continue;
-                var shift = Shift(new TrackedPose(from.x, from.y, from.z, 0, 0, 0, 1), aim, (uint)(time - 200), out _);
+                var muzzle = new TrackedPose(from.x, from.y, from.z, 0, 0, 0, 1);
+                // The live shot follows the nearest body. Test a clear lane so we
+                // measure the same runner before and after the correction.
+                bool blocked = false;
+                foreach (var other in sources)
+                {
+                    if (other.Key == entry.Key || !other.Key || !other.Key.body ||
+                        !past.TryGetValue(other.Value, out var track) || !track.Sample(time - 200, then)) continue;
+                    System.Array.Copy(then, thenLinks, thenLinks.Length);
+                    if (float.IsInfinity(Rewind.Miss(muzzle, aim.x, aim.y, aim.z, thenLinks, out _, out float distance)) ||
+                        distance > 3.001f) continue;
+                    blocked = true;
+                    break;
+                }
+                if (blocked) continue;
+                var shift = Shift(muzzle, aim, (uint)(time - 200), out float along);
                 float missed = way.magnitude, misses = Vector3.ProjectOnPlane(entry.Key.body.links[1].transform.position - from - shift, aim).magnitude;
-                Debug.Log($"[OwnTrial] {(misses < missed * .4f ? "PASS" : "FAIL")} a late shot at a running enemy: {missed:F2} m beside it became {misses:F2} m.");
+                Debug.Log($"[OwnTrial] {(misses < missed * .4f ? "PASS" : "FAIL")} a late shot at a running enemy: {missed:F2} m beside it became {misses:F2} m. Target distance {along:F2} m.");
                 return true;
             }
             return false;
