@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Repeat campaign rewards
+
+C5.03 passed. Desktop checks on January 1, 2027 use independent copies of the same default victory as C3.90 and N1.09. Each second reopen starts from the first reopen.
+
+- Early extraction passed on 104741/104754. Reopens 104916/104929 and 104958/105011 preserved both accounts, payout receipts, spending and progress without replay. Both participants loaded at 1.83 m in each pair with clean logs. All 78 solo entries were unchanged.
+- Wipe passed on 105059/105112. Reopens 105239/105252 and 105321/105334 preserved the earlier extraction and new wipe, private stashes, reward records, spending and progress. Both participants loaded at 1.83 m with clean logs and all 78 solo entries were unchanged.
+- Full victory passed on 105417/105429. Reopens 105754/105806 and 105836/105848 preserved two extractions, both account histories and spending without another payout. Both participants loaded at 1.83 m with clean logs and all 78 solo entries were unchanged.
+
 ## Campaign shortcut after a victory
 
 C3.90 passed on January 1, 2027 with RepeatCampaign -Shortcut on an isolated copy of a completed default campaign. In 103845 the test tried to discard the rejected card twice after Unity removed the accepted card. The local trial now tracks the valid card by ID and checks its content and reader. This is a test-only change after 0.57.2.

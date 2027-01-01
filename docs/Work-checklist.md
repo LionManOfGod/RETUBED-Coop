@@ -173,7 +173,7 @@ leave the live checks separate. These controls do not require new implementation
 
 | Done | Task | Next change or test | Shared session | Pass evidence |
 | --- | --- | --- | --- | --- |
-| [ ] | C5.03 | Fork early exit, victory and wipe checks from the same default victory. | Repeat rewards | Compare payout receipts, history and account deltas after two reopens per branch. Reuse the source profile for N1.09 and C3.90. |
+| [x] | C5.03 | Fork early exit, victory and wipe checks from the same default victory. | Repeat rewards | Compare payout receipts, history and account deltas after two reopens per branch. Reuse the source profile for N1.09 and C3.90. [Reward checks](Test-history.md#repeat-campaign-rewards) |
 | [x] | C3.90 | Use a separate copy of the C5.03 source for the shortcut. | Keycard shortcut | Low-level card rejected, correct card opens once, same door on both peers. [Shortcut after a victory](Test-history.md#campaign-shortcut-after-a-victory) |
 | [ ] | A1.90 | Verify target loss after downing and fresh sighting after revival before live pursuit. | Guard targeting | A guard switches off the fallen player and cannot reacquire them without a new sighting. |
 | [ ] | G4.90 | Verify the automated downed-input and rescue control on the candidate before L4. | Rescue | Downed control attempts fail, a valid rescue restores input exactly once. |
