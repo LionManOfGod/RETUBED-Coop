@@ -17,7 +17,13 @@ namespace RetubedCoop
         private IEnumerator DoorCalm()
         {
             doorQuiet = true;
-            while (doorQuiet && player) { ClearForTrial(clock.ElapsedMilliseconds); yield return null; }
+            while (doorQuiet && player)
+            {
+                ClearForTrial(clock.ElapsedMilliseconds);
+                var list = Singleton<AIManager>.I.sosigs;
+                for (int i = list.Count - 1; i >= 0; i--) if (!list[i]) list.RemoveAt(i);
+                yield return null;
+            }
         }
 
         private sealed class Brushed : MonoBehaviour
@@ -97,6 +103,43 @@ namespace RetubedCoop
             Debug.Log($"[Doors] Frames {what}: middle {took[75]:F1} ms, slowest tenth {took[135]:F1} ms.");
         }
 
+        private IEnumerator ProbePane(DoorPieces.Wing wing, Vector3 direction, int layer)
+        {
+            var hole = wing.Shape.Window.Value;
+            var middle = wing.Panel.TransformPoint(wing.Shape.Out.MultiplyPoint3x4(new Vector3(hole.center.x, hole.center.y, (wing.Shape.PaneLow + wing.Shape.PaneHigh) / 2)));
+            var probe = new GameObject("Body contact trial") { layer = layer };
+            probe.transform.position = middle - direction * .18f;
+            var ball = probe.AddComponent<SphereCollider>();
+            ball.radius = .045f;
+            var body = probe.AddComponent<Rigidbody>();
+            body.useGravity = false;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            for (float until = Time.fixedTime + .45f; Time.fixedTime < until;)
+            {
+                body.linearVelocity = direction * 1.5f;
+                yield return new WaitForFixedUpdate();
+            }
+            float offset = Vector3.Dot(body.position - middle, direction);
+            Destroy(probe);
+            RaidNeed(offset < -.02f && offset > -.13f && wing.Lost == 0, $"body layer {layer} went through glass or broke it, offset {offset}");
+            RaidPass($"glass blocked sustained contact on NPC and ragdoll layer {layer}");
+        }
+
+        private void CheckGlass(DoorPieces.Wing wing)
+        {
+            if (!wing.GlassPart) return;
+            Physics.SyncTransforms();
+            var direction = wing.Panel.TransformDirection(wing.Shape.Out.MultiplyVector(Vector3.forward)).normalized;
+            int mask = player.CharacterController.Motor.CollidableLayers;
+            for (int i = wing.Shape.MetalParts; i < wing.Gone.Length; i++)
+            {
+                var center = wing.World(wing.Shape.Cuts[i]);
+                var blocked = Physics.SphereCastAll(center - direction * .12f, .005f, direction, .24f, mask, QueryTriggerInteraction.Ignore)
+                    .Any(h => h.collider.gameObject == wing.Barrier);
+                RaidNeed(blocked == wing.There(i), $"body collision on pane {i} blocked={blocked} intact={wing.There(i)} fallen={wing.Fallen}");
+            }
+        }
+
         private IEnumerator DoorHost(DoorPieces pieces, ulong other)
         {
             StartCoroutine(DoorCalm());
@@ -117,7 +160,11 @@ namespace RetubedCoop
             yield return Rest(1.5f);
             var wing = door.Wings[0];
             var pane = wing.transform.TransformPoint(wing.Shape.Out.MultiplyPoint3x4(new Vector3(wing.Shape.Window.Value.center.x, wing.Shape.Window.Value.center.y, 0)));
+            Debug.Log($"[Doors] Motor mask {player.CharacterController.Motor.CollidableLayers.value}, glass layer {wing.GlassPart.layer}, frame {wing.gameObject.layer}, radius {player.CharacterController.Motor.Capsule.radius}.");
             var metal = wing.World(wing.Shape.Cuts.First(c => !c.Glass && c.Middle.y > .6f && c.Middle.y < 1.6f && Mathf.Abs(wing.World(c).x + wing.World(c).z) < 1e9f));
+            CheckGlass(wing);
+            var link = campaign.Raid.Bots.SelectMany(s => s.Members).First(m => m.Alive).Body.body.links[2];
+            yield return ProbePane(wing, through, link.gameObject.layer);
             var eye = door.Door.transform.position - through * 1.6f + Vector3.up * 1.5f;
             StashPanel.Capture(eye, door.Button.transform, "door-1-glass.png", 0, 2, 92);
 
@@ -146,25 +193,44 @@ namespace RetubedCoop
             var caught = plate.AddComponent<Catcher>();
             var clear = wing.PaneLook.sharedMaterial;
             RaidNeed(wing.Clear && clear != wing.Frosted[0] && clear.GetTexture("_BaseMap")?.name == "Co-op window wire", "the original wire pattern is missing");
+            var shardSpeeds = new List<float>();
+            var shotWay = through;
+            pieces.InspectShards = (body, panel) => shardSpeeds.Add(Vector3.Dot(shotWay, body.linearVelocity));
             int lost = wing.Lost;
             ShootDoor(pistol, pane - through * 1.5f, pane, 380);
             yield return Until(() => wing.Lost > lost, "a bullet does not break the glass", 5);
             yield return Rest(.4f);
             RaidNeed(wing.Lost - lost <= 3 && caught.Hits > 0 && caught.Energy > 250, $"glass: {wing.Lost - lost} pieces, {caught.Energy:F0} J came through");
             RaidPass($"shot {wing.Lost - lost} triangle out of the glass, and {caught.Energy:F0} J went on");
+            RaidNeed(shardSpeeds.Count > 0 && shardSpeeds.All(v => v > 0), "pistol fragments flew backwards");
+            shardSpeeds.Clear();
             caught.Energy = 0; caught.Hits = 0;
-            RaidNeed(door.FrameHurt == 0, "glass damaged the frame");
+            RaidNeed(wing.FrameHurt == 0, "glass damaged the frame");
             lost = wing.Lost;
             for (int i = 0; i < 4; i++) { ShootDoor(pistol, metal - through * 1.5f, metal, 380); yield return Rest(.25f); }
             float pistolThrough = caught.Energy;
-            RaidNeed(wing.Lost == lost && door.FrameHurt > 1500 && !DoorSmash.Is(door.Door), $"metal took {door.FrameHurt:F0} J");
+            RaidNeed(wing.Lost == lost && wing.FrameHurt > 1500 && !DoorSmash.Is(door.Door), $"metal took {wing.FrameHurt:F0} J");
+            CheckGlass(wing);
             var other2 = door.Wings[1];
+            var impact = other2.World(other2.Shape.Cuts.First(c => c.Glass));
+            for (int i = 0; i < 20; i++) pieces.Hit(other2, impact, 30, through, physical: true);
+            yield return Rest(.3f);
+            RaidNeed(other2.Hurt.All(h => h == 0), "repeated taps accumulated");
+            pieces.Hit(other2, impact, 149, through, physical: true);
+            yield return Rest(.3f);
+            RaidNeed(other2.Lost == 0, "reinforced glass broke below 150 J");
+            var strong = other2.World(other2.Shape.Cuts.Last(c => c.Glass));
+            pieces.Hit(other2, strong, 150, through, physical: true);
+            yield return Until(() => other2.Lost > 0, "hard strike did not break reinforced glass", 3);
+            CheckGlass(other2);
+            RaidPass("reinforced glass ignored taps and broke at 150 J");
+            int afterStrike = other2.Lost;
             var fresh = other2.World(other2.Shape.Cuts.First(c => !c.Glass && c.Middle.y > .6f && c.Middle.y < 1.6f));
             caught.Energy = 0;
             ShootDoor(rifle, fresh - through * 1.5f, fresh, 900);
             yield return Rest(.4f);
             float rifleThrough = caught.Energy;
-            RaidNeed(pistolThrough < 60 && rifleThrough > 300 && other2.Lost == 0 && !DoorSmash.Is(door.Door), $"through metal: 9 mm {pistolThrough:F0} J, rifle {rifleThrough:F0} J");
+            RaidNeed(pistolThrough < 60 && rifleThrough > 300 && other2.Lost == afterStrike && !DoorSmash.Is(door.Door), $"through metal: 9 mm {pistolThrough:F0} J, rifle {rifleThrough:F0} J");
             RaidPass($"metal stayed whole, 9 mm behind it {pistolThrough:F0} J, rifle {rifleThrough:F0} J");
             // The guest has heard nothing so far, like somebody who comes late.
             var fifth = Pick("Metal", false, door, solid, third);
@@ -178,37 +244,90 @@ namespace RetubedCoop
             yield return Await("guest", "caught", 20);
             DoorPieces.TrialStays = false;
             var target = wing.World(wing.Shape.Cuts.First(c => c.Glass && (c.Middle - wing.Local(pane)).magnitude > .35f));
-            ShootDoor(pistol, target - through * 1.5f, target, 380);
+            shotWay = -through;
+            shardSpeeds.Clear();
+            ShootDoor(pistol, target + through * .65f, target, 380);
             yield return Until(() => wing.Lost > lost, "the second window hit did not register", 5);
             yield return Rest(1);
+            RaidNeed(shardSpeeds.Count > 0 && shardSpeeds.All(v => v > 0), "reverse pistol fragments flew backwards");
+            RaidPass("glass follows gunfire from both sides");
             Destroy(plate);
+            yield return Rest(.2f);
+            foreach (var way in new[] {through, -through})
+            {
+                shotWay = way;
+                shardSpeeds.Clear();
+                var center = other2.Shape.Window.Value.center;
+                var spot = other2.World(other2.Shape.Cuts.Where((c,i) => c.Glass && other2.There(i))
+                    .OrderBy(c => (c.Middle - center).sqrMagnitude).First());
+                int before = other2.Lost;
+                var tool = Items.SpawnItem(GunTrial.Named("HPoint380_Magazine_8rd"), spot - way * .35f, Quaternion.identity);
+                var body = tool.GetComponent<Rigidbody>();
+                body.mass = 4;
+                body.useGravity = false;
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                body.linearVelocity = way * 12;
+                yield return Rest(.35f);
+                Debug.Log($"[Doors] Strike from {way}, lost {other2.Lost-before}, shard speeds {string.Join(",", shardSpeeds)} item {body.position}, target {spot}.");
+                Destroy(tool);
+                RaidNeed(other2.Lost > before && shardSpeeds.Count > 0 && shardSpeeds.All(v => v > 0), "physical strike missed or sent fragments back");
+            }
+            pieces.InspectShards = null;
+            RaidPass("glass follows physical strikes from both sides");
             StashPanel.Capture(eye, door.Button.transform, "door-2-shot.png", 0, 2, 92);
             Tell("shot", Pieces(door));
             yield return Await("guest", "same", 30);
             yield return Until(() => pieces.Flying <= pieces.Lying / 8, $"{pieces.Flying} pieces do not lie still, {pieces.Lying} do", 25);
             RaidPass($"has {pieces.Lying} pieces asleep on the floor, {pieces.Flying} still move");
 
-            // Apply damage across both panels, right up to the original whole-door limit.
+            // A shot on the opposite wing must not finish the first one.
             var one = fifth.Wings[0];
             var two = fifth.Wings[1];
-            pieces.Hit(one, one.World(one.Shape.Cuts[0]), DoorDamage.Strength - 1, through);
+            pieces.Hit(one, one.World(one.Shape.Cuts[0]), DoorPieces.FrameStrength - 1, through);
             yield return Rest(.4f);
-            RaidNeed(!DoorSmash.Is(fifth.Door) && fifth.FrameHurt == 7999 && fifth.Wings.All(w => w.Lost == 0), $"premature break at {fifth.FrameHurt} J");
+            RaidNeed(!DoorSmash.Is(fifth.Door) && one.FrameHurt == 79999 && two.FrameHurt == 0 && fifth.Wings.All(w => w.Lost == 0), $"premature break at {one.FrameHurt} J");
             pieces.Hit(two, two.World(two.Shape.Cuts[0]), 1, through);
-            yield return Until(() => Ran(fifth), "metal did not fall as one at 8000 J", 5);
-            RaidPass("frame fell whole at 8000 J");
+            yield return Rest(.4f);
+            RaidNeed(!one.Fallen && two.FrameHurt == 1, "damage leaked between panels");
+            Tell("miss");
+            yield return Await("guest", "miss", 10);
+            pieces.Hit(one, one.World(one.Shape.Cuts[0]), 1, through);
+            yield return Until(() => one.Fallen && one.FallenFrame, "first panel did not fall at 80000 J", 5);
+            RaidNeed(!two.Fallen && two.FrameHurt == 1 && two.Boxes.All(b => b.enabled) && two.HandleLook.activeSelf, "the remaining panel is disabled");
+            Tell("half");
+            yield return Await("guest", "recover", 10);
+            pieces.TrialAgain();
+            yield return Await("guest", "half", 20);
+            DoorPieces.TrialStays = true;
+            for (float until = Time.time + .7f; Time.time < until;) { pieces.Drag(fifth, two, .45f, session.LocalId); yield return null; }
+            RaidNeed(two.At > .35f && !two.Fallen && two.FrameHurt == 1, "survivor no longer slides");
+            CheckGlass(two);
+            DoorPieces.TrialStays = false;
+            pieces.Hit(two, two.World(two.Shape.Cuts[0]), 79999, through);
+            yield return Until(() => Ran(fifth), "second panel did not fall independently", 5);
+            RaidPass("each frame fell independently at 80000 J");
             Tell("frame");
             yield return Await("guest", "frame", 20);
 
-            var frame = fifth.FallenFrame;
+            CheckGlass(one);
+            CheckGlass(two);
+            var frame = one.FallenFrame;
             yield return Until(() => frame.IsSleeping(), "the fallen door did not sleep", 18);
             RaidNeed(!frame.isKinematic && frame.detectCollisions, "sleep disabled the frame");
-            var box = frame.GetComponentsInChildren<BoxCollider>().OrderByDescending(b => b.size.sqrMagnitude).First();
+            var box = frame.GetComponentsInChildren<BoxCollider>().Where(c => c.enabled && c.gameObject == one.Frame.gameObject).OrderByDescending(b => b.size.sqrMagnitude).First();
             var face = frame.rotation * Vector3.forward;
             if (face.y < 0) face = -face;
             ShootDoor(pistol, box.bounds.center + face * .3f, box.bounds.center, 380);
             yield return Until(() => fifth.PlateHits > 0, "a bullet missed the sleeping frame", 4);
             RaidPass("shot the sleeping door and woke its rigidbody");
+            if (one.GlassPart)
+            {
+                foreach (var cut in one.Shape.Cuts.Where(c => c.Glass)) pieces.Hit(one, one.World(cut), 350, face);
+                yield return Until(() => one.Lost == one.Shape.GlassParts, "fallen glass remained", 5);
+                CheckGlass(one);
+                Tell("empty");
+                yield return Await("guest","empty",10);
+            }
 
             // By hand.
             Roomy(solid, out floor);
@@ -284,7 +403,7 @@ namespace RetubedCoop
             npc.gameObject.SetActive(true);
             Debug.Log($"[Doors] Bot trial at {approach.position}, door {solid.Door.transform.position}.");
             float report = 0;
-            for (float until = Time.time + 8; !Ran(solid) && Time.time < until;)
+            for (float until = Time.time + 70; !solid.Wings.Any(w => w.Fallen) && Time.time < until;)
             {
                 if ((npc.transform.position - approach.position).sqrMagnitude > .36f)
                 {
@@ -298,12 +417,12 @@ namespace RetubedCoop
                     report = Time.time + 1;
                     Debug.Log($"[Doors] Waiting {solid.WaitingUntil-Time.time:F1} s, bot {npc.transform.position}, chest {npc.body.links[2].transform.position}, active {npc.isActiveAndEnabled}, control {npc.body.FullyInControl}, listed {Singleton<AIManager>.I.sosigs.Contains(npc)}, dead {npc.Dead}.");
                 }
-                RaidNeed(!solid.Door.IsOpen || Ran(solid), "NPC opened the disabled door");
+                RaidNeed(!solid.Door.IsOpen || solid.Wings.Any(w => w.Fallen), "NPC opened the disabled door");
                 yield return new WaitForSeconds(.2f);
             }
             npc.gameObject.SetActive(false);
-            RaidNeed(Ran(solid) && solid.FrameHurt >= 8000, $"NPC failed to breach, damage {solid.FrameHurt}, armored {solid.Wings[0].Armored}, locked {solid.Door.IsLocked}");
-            RaidPass("lost the button, stayed closed until three melee strikes knocked the frame down");
+            RaidNeed(solid.Wings.Count(w => w.Fallen && w.FrameHurt >= 80000) == 1, $"NPC breach damage {string.Join(",", solid.Wings.Select(w => w.FrameHurt))}");
+            RaidPass("lost the button, stayed closed until repeated melee knocked one panel down");
 
             // A lock.
             bool vault = locked.Door.IsLocked;
@@ -319,19 +438,50 @@ namespace RetubedCoop
             CheckResponders(campaign.Raid.Bots.ToArray());
             RaidPass("pulled a locked door open with the guest, and the alarm called the bosses");
 
+            // Two fresh doors, one runner on either side of the seam.
+            var left = Pick("Metal", false, door, solid, third, fifth);
+            var right = Pick("Metal", false, door, solid, third, fifth, left);
+            RaidNeed(left != null && right != null, "missing side-run fixtures");
+            for (int n = 0; n < 2; n++)
+            {
+                var targetDoor = n == 0 ? left : right;
+                var normal = DoorSmash.Through(targetDoor.Door);
+                var across = Vector3.Cross(Vector3.up, normal);
+                var sides = targetDoor.Wings.OrderBy(w => Vector3.Dot(w.transform.TransformPoint(w.Frame.sharedMesh.bounds.center), across)).ToArray();
+                var struck = sides[n];
+                var spared = sides[1-n];
+                RaidNeed(Roomy(targetDoor, out var start), "side run blocked");
+                float shift = Vector3.Dot(struck.transform.TransformPoint(struck.Frame.sharedMesh.bounds.center) - start, across);
+                pieces.Hit(spared, spared.World(spared.Shape.Cuts[0]), 123, normal);
+                Stand(start + across * shift, normal);
+                yield return Rest(.7f);
+                for (float until = Time.fixedTime + .7f; Time.fixedTime < until; ) { player.CharacterController.Velocity = normal * 7; yield return new WaitForFixedUpdate(); }
+                RaidNeed(struck.FallenFrame && !spared.Fallen && spared.FrameHurt == 123 && !DoorSmash.Is(targetDoor.Door),
+                    $"side {n} shifted {shift} hit {struck.Fallen} opposite {spared.Fallen}, damage {spared.FrameHurt}, position {player.transform.position}, at {targetDoor.Door.transform.position}");
+                Tell("side" + n, $"{targetDoor.Index} {struck.Number}");
+                yield return Await("guest", "side" + n, 15);
+            }
+            RaidPass("left and right runs kept the opposite leaf attached and damaged");
+
             // Too fast to stop.
-            Roomy(third, out floor);
+            Debug.Log($"[Doors] Center setup {third.Door.transform.position} closed={third.Door.IsFullyClosed} animating={third.Door.Animating}");
+            third.Door.SetOpenInstantly(false);
+            yield return Rest(.5f);
+            RaidNeed(Roomy(third, out floor) && third.Door.IsFullyClosed, "no closed center fixture");
             through = DoorSmash.Through(third.Door);
             Stand(floor, through);
             yield return Rest(1);
             int crashed = DoorPieces.Crashed;
             for (float until = Time.time + 2; DoorPieces.Crashed == crashed && Time.time < until;) { player.CharacterController.Velocity = through * 5.5f; yield return new WaitForFixedUpdate(); }
             RaidNeed(!DoorSmash.Is(third.Door), "a walk breaks a door");
+            Debug.Log($"[Doors] After walk {player.transform.position} closed={third.Door.IsFullyClosed} animating={third.Door.Animating}.");
+            if (!third.Door.IsFullyClosed) third.Door.SetOpenInstantly(false);
             Stand(floor, through);
             yield return Rest(.5f);
+            RaidNeed(third.Door.IsFullyClosed, "door opened before center sprint");
             for (float until = Time.time + 2; DoorPieces.Crashed == crashed && Time.time < until;) { player.CharacterController.Velocity = through * 7; yield return new WaitForFixedUpdate(); }
             for (float until = Time.fixedTime + .4f; Time.fixedTime < until;) { player.CharacterController.Velocity = through * 7; yield return new WaitForFixedUpdate(); }
-            RaidNeed(Ran(third), "a run did not knock the door down whole");
+            RaidNeed(Ran(third), $"center run failed, feet {player.transform.position}, door {third.Door.transform.position}, start {floor}, speed {player.CharacterController.Velocity}, closed {third.Door.IsFullyClosed}, wings {string.Join(",",third.Wings.Select(w => w.Fallen))}");
             float past = Vector3.Dot(player.transform.position - third.Door.transform.position, through);
             StashPanel.Capture(third.Door.transform.position - through * 2.8f + Vector3.up * 1.6f, third.Door.transform, "door-5-run.png", 0, 2, 80);
             RaidNeed(past > .4f, $"the door still holds the runner, {past:F1} m");
@@ -341,15 +491,15 @@ namespace RetubedCoop
             RaidPass($"ran through a door and was {past:F1} m behind it");
             // Finish the repeat before the guest can add to the shared crash count.
             crashed = DoorPieces.Crashed;
-            var fallen = third.FallenFrame;
-            RaidNeed(fallen.detectCollisions && !fallen.isKinematic && fallen.GetComponentsInChildren<BoxCollider>().All(c =>
+            var fallen = third.Wings[0].FallenFrame;
+            RaidNeed(fallen.detectCollisions && !fallen.isKinematic && fallen.GetComponentsInChildren<BoxCollider>().Where(c => c.gameObject.layer == 3).All(c =>
                 c.enabled && c.attachedRigidbody == fallen && c.GetComponent<SurfaceMaterial>()), "the frame is cosmetic");
             Stand(floor, through);
             yield return Rest(.5f);
             for (float until = Time.fixedTime + .8f; Time.fixedTime < until;) { player.CharacterController.Velocity = through * 7; yield return new WaitForFixedUpdate(); }
             past = Vector3.Dot(player.transform.position - third.Door.transform.position, through);
             Debug.Log($"[Doors] Repeat sprint after 0.8 s: {past:F2} m past door, physics step {Time.fixedDeltaTime:F4} s.");
-            RaidNeed(past > .4f && DoorPieces.Crashed == crashed && third.FallenFrame == fallen, $"repeat pass failed, {past:F1} m, {DoorPieces.Crashed - crashed} more crashes");
+            RaidNeed(past > .4f && DoorPieces.Crashed == crashed && third.Wings[0].FallenFrame == fallen, $"repeat pass failed, {past:F1} m, {DoorPieces.Crashed - crashed} more crashes");
             RaidPass($"the next run cleared the same doorway, {past:F1} m");
             StashPanel.Capture(third.Door.transform.position - through * 2.8f + Vector3.up * 1.6f, third.Door.transform, "door-5-rest.png", 0, 2, 80);
             Tell("repeatdone");
@@ -361,8 +511,9 @@ namespace RetubedCoop
             doorQuiet = false;
         }
 
-        private static bool Ran(DoorPieces.Leaves door) => DoorSmash.Is(door.Door) && door.Wings.All(w => w.Fallen) &&
-            door.FallenFrame && door.FallenFrame.GetComponentsInChildren<MeshFilter>().Length == door.Wings.Length;
+        private static bool Ran(DoorPieces.Leaves door) => DoorSmash.Is(door.Door) &&
+            door.Wings.All(w => w.Fallen && w.FallenFrame && w.Frame.transform.parent == w.FallenFrame.transform) &&
+            door.Wings.Select(w => w.FallenFrame).Distinct().Count() == door.Wings.Length;
 
         private IEnumerator DoorGuest(DoorPieces pieces, ulong other)
         {
@@ -387,11 +538,31 @@ namespace RetubedCoop
             yield return Until(() => Pieces(door) == there, "other pieces are missing here", 15);
             yield return Rest(.5f);
             StashPanel.Capture(door.Door.transform.position - through * 1.6f + Vector3.up * 1.5f, door.Button.transform, "door-2-guest.png", 0, 2, 92);
+            foreach (var w in door.Wings) CheckGlass(w);
             RaidPass($"misses the same {there.Count(c => c == '1')} pieces as the host");
             Tell("same");
+            yield return Await("host","miss",45);
+            DoorPieces.Deaf = true;
+            Tell("miss");
+            yield return Await("host", "half", 15);
+            yield return Rest(.4f);
+            RaidNeed(!fifth.Wings[0].Fallen, "missed event fixture received the break");
+            DoorPieces.Deaf = false;
+            Tell("recover");
+            yield return Until(() => fifth.Wings[0].FallenFrame && fifth.Wings[1].FrameHurt == 1 && !fifth.Wings[1].Fallen, "half breach missing", 8);
+            RaidPass("caught up with one fallen leaf and the surviving leaf's damage");
+            Tell("half");
             yield return Await("host", "frame", 45);
-            yield return Until(() => Ran(fifth), "the guest did not see one fallen frame", 8);
+            yield return Until(() => Ran(fifth), "the guest did not see two fallen frames", 8);
+            foreach (var w in fifth.Wings) CheckGlass(w);
             Tell("frame");
+            if (fifth.Wings[0].GlassPart)
+            {
+                yield return Await("host","empty",35);
+                yield return Until(() => fifth.Wings[0].Lost == fifth.Wings[0].Shape.GlassParts, "guest fallen glass remained", 5);
+                CheckGlass(fifth.Wings[0]);
+                Tell("empty");
+            }
             yield return Await("host", "slide", 60);
             Roomy(solid, out floor);
             through = DoorSmash.Through(solid.Door);
@@ -412,13 +583,23 @@ namespace RetubedCoop
             yield return Await("host", "button", 40);
             yield return Until(() => solid.NoButton && solid.Door.IsFullyClosed, $"the button is still here, open={solid.Door.IsOpen}", 5);
             Tell("nobutton");
-            yield return Until(() => Ran(solid), "missing melee breach", 22);
+            yield return Until(() => solid.Wings.Count(w => w.Fallen) == 1, "missing melee breach", 80);
             yield return Await("host", "pull", 40);
             int rang = DoorPieces.Rang;
             for (float until = Time.time + 12; locked.Door.IsLocked && Time.time < until;) { pieces.Drag(locked, locked.Wings[1], .5f, session.LocalId); yield return null; }
             yield return Until(() => !locked.Door.IsLocked && DoorPieces.Rang > rang, $"locked={locked.Door.IsLocked}, sirens {DoorPieces.Rang}", 6);
             RaidPass("pulled the locked door open with the host and hears the alarm");
             Tell("alarm");
+            for (int n = 0; n < 2; n++)
+            {
+                yield return Await("host", "side" + n, 60);
+                var data = Numbers(Said("host", "side" + n));
+                var sideDoor = pieces.All[(int)data[0]];
+                yield return Until(() => sideDoor.Wings.Single(w => w.Number == data[1]).FallenFrame &&
+                    sideDoor.Wings.Any(w => !w.Fallen && w.FrameHurt == 123), "wrong side fell on guest", 8);
+                Tell("side" + n);
+            }
+            RaidPass("saw both one-sided runs");
             yield return Await("host", "ran", 60);
             yield return Until(() => Ran(third), "the host crash did not reach the guest", 8);
             Tell("sawrun");

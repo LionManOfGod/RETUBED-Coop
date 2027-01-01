@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.57.5")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.57.6")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -440,6 +440,7 @@ namespace RetubedCoop
             if (menuShops) identity += "/HostShops";
             identity += "/KitHold1"; // Paid guests confirm their choice with the layout.
             identity += "/KeepFacility1"; // Earlier hosts expect every survivor to reload.
+            identity += "/DoorLeaves1"; // Door damage and debris poses now identify the panel.
             uint build = RoomBrowser.Build(identity, game);
             if (saidBuild == build) return build;
             saidBuild = build;

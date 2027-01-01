@@ -13,7 +13,7 @@ namespace RetubedCoop
     internal sealed partial class DoorPieces
     {
         internal const byte Word = 31;
-        private const byte State = 1, Lost = 2, Sliding = 3, Free = 4, Button = 5, Alarm = 6, Struck = 7, Rammed = 8, Bashed = 9, FramePose = 10, Shoved = 11;
+        private const byte State = 1, Lost = 2, Sliding = 3, Free = 4, Button = 5, Alarm = 6, Struck = 7, Rammed = 8, Bashed = 9, FramePose = 10, Shoved = 11, Damage = 12;
         private const byte Later = 2;
         // For trials.
         internal static int Told, Heard, Rang;
@@ -57,7 +57,7 @@ namespace RetubedCoop
             return v;
         }
 
-        private readonly List<Leaves> frames = new();
+        private readonly List<Wing> frames = new();
         private long frameTime;
         private uint sequence;
 
@@ -75,7 +75,7 @@ namespace RetubedCoop
                     // A guest pushing a previously resting door can wake it on the host.
                     if (door.SentRest && !rest && b.linearVelocity.sqrMagnitude > .02f)
                     {
-                        session.Call(session.HostId, Say(Shoved, to => { to.Write((ushort)door.Index); Write(to, b.linearVelocity); }), answer => { }, time);
+                        session.Call(session.HostId, Say(Shoved, to => { to.Write((ushort)door.Index); to.Write((byte)door.Number); Write(to, b.linearVelocity); }), answer => { }, time);
                         door.SentRest = false;
                     }
                     continue;
@@ -85,6 +85,7 @@ namespace RetubedCoop
                 Tell(Say(FramePose, to =>
                 {
                     to.Write((ushort)door.Index);
+                    to.Write((byte)door.Number);
                     to.Write(++sequence);
                     to.Write(rest);
                     Write(to, b.position);
@@ -120,7 +121,7 @@ namespace RetubedCoop
         private byte[] Whole() => Say(State, to =>
         {
             to.Write(On);
-            var some = On ? All.Where(d => d.Door && (d.Manual || d.Passable || d.NoButton || d.Wings.Any(w => w && w.Lost > 0)) && !DoorSmash.Is(d.Door)).ToArray() : Array.Empty<Leaves>();
+            var some = On ? All.Where(d => d.Door && (d.Manual || d.Passable || d.NoButton || d.Wings.Any(w => w && (w.Fallen || w.FrameHurt > 0 || w.Lost > 0)))).ToArray() : Array.Empty<Leaves>();
             to.Write((ushort)some.Length);
             foreach (var door in some)
             {
@@ -131,6 +132,8 @@ namespace RetubedCoop
                 {
                     to.Write((byte)wing.Number);
                     to.Write(wing.Goal);
+                    to.Write(wing.FrameHurt);
+                    to.Write(wing.Fallen);
                     var gone = Enumerable.Range(0, wing.Gone.Length).Where(i => wing.Gone[i]).ToArray();
                     to.Write((byte)gone.Length);
                     foreach (int i in gone) to.Write((byte)i);
@@ -215,10 +218,14 @@ namespace RetubedCoop
                         {
                             int number = from.ReadByte();
                             float goal = from.ReadSingle();
+                            float hurt = from.ReadSingle();
+                            bool fallen = from.ReadBoolean();
                             var gone = from.ReadBytes(from.ReadByte()).Select(b => (int)b).ToArray();
                             var wing = door.Wings.FirstOrDefault(x => x && x.Number == number);
-                            if (!wing || DoorSmash.Is(door.Door)) continue;
-                            if ((flags & 2) != 0) { ByHand(door); Place(wing, wing.Goal = Mathf.Clamp01(goal)); }
+                            if (!wing) continue;
+                            wing.FrameHurt = Mathf.Max(wing.FrameHurt, hurt);
+                            if (fallen) Detach(door, wing, Vector3.zero, false);
+                            if (!wing.Fallen && (flags & 2) != 0) { ByHand(door); Place(wing, wing.Goal = Mathf.Clamp01(goal)); }
                             Fell(door, wing, gone, Vector3.zero, 0, false);
                         }
                         if ((flags & 1) != 0 && !door.NoButton && door.Button) DropButton(door, Vector3.up, false);
@@ -248,6 +255,7 @@ namespace RetubedCoop
                         if (wing.Slid.TryGetValue(who, out uint newest) && unchecked((int)(count - newest)) <= 0) return true;
                         wing.Slid[who] = count;
                     }
+                    if (wing.Fallen) return true;
                     wing.HeldTill = holding ? Time.time + 1 : 0;
                     if (!On || !(goal >= 0 && goal <= 1) || !door.Door || DoorSmash.Is(door.Door)) return true;
                     if (door.Door.IsLocked && !door.Passable) goal = Mathf.Min(goal, Gives);
@@ -262,45 +270,52 @@ namespace RetubedCoop
                     bool open = from.ReadBoolean();
                     if (!door.Manual) return true;
                     foreach (var pair in held.ToArray()) if (pair.Value.Wing.Door == door.Door) pair.Key.ForceDrop();
-                    bool there = door.Wings.All(w => Mathf.Abs(w.At - (open ? 1 : 0)) < .05f);
+                    bool there = door.Wings.All(w => w.Fallen || Mathf.Abs(w.At - (open ? 1 : 0)) < .05f);
                     if (!there) { Keep(door, () => door.Door.SetOpenInstantly(!open)); door.Manual = false; if (open) door.Door.Open(); else door.Door.Close(); }
                     else { door.Door.SetOpenInstantly(open); door.Manual = false; }
                     foreach (var wing in door.Wings) wing.At = wing.Goal = open ? 1 : 0;
                     return true;
                 }
+                case Damage when leader:
+                {
+                    var wing = At(Door());
+                    wing.FrameHurt = Mathf.Max(wing.FrameHurt, from.ReadSingle());
+                    return true;
+                }
                 case FramePose when leader:
                 {
                     var door = Door();
+                    var wing = At(door);
                     uint order = from.ReadUInt32();
                     bool rest = from.ReadBoolean();
                     var position = Vector(from);
                     var turn = Quaternion.Euler(Vector(from));
                     var velocity = Vector(from);
                     var spin = Vector(from);
-                    if (order <= door.LastPose) return true;
-                    if (!DoorSmash.Is(door.Door)) DoorSmash.Break(door.Door, velocity, false);
-                    var body = door.FallenFrame;
+                    if (order <= wing.LastPose) return true;
+                    Detach(door, wing, velocity, false);
+                    var body = wing.FallenFrame;
                     if (!body) return true;
-                    door.LastPose = order;
+                    wing.LastPose = order;
                     body.position = position;
                     body.rotation = turn;
                     body.linearVelocity = velocity;
                     body.angularVelocity = spin;
                     if (rest) body.Sleep();
-                    door.SentRest = rest;
+                    wing.SentRest = rest;
                     return true;
                 }
                 case Shoved when !guest:
                 {
-                    var door = Door();
-                    var body = door.FallenFrame;
+                    var wing = At(Door());
+                    var body = wing.FallenFrame;
                     var push = Vector(from);
-                    if (body && Time.time >= door.LastPush && Near(who, body.worldCenterOfMass, 3))
+                    if (body && Time.time >= wing.LastPush && Near(who, body.worldCenterOfMass, 3))
                     {
                         body.AddForce(Vector3.ClampMagnitude(push, 2), ForceMode.VelocityChange);
-                        door.LastPush = Time.time + .4f;
+                        wing.LastPush = Time.time + .4f;
                     }
-                    if (body) door.SentRest = false;
+                    if (body) wing.SentRest = false;
                     return true;
                 }
                 case Bashed when leader: Crack(Door().Door.transform.position + Vector3.up, false, 3); return true;
@@ -318,7 +333,7 @@ namespace RetubedCoop
                     var at = Vector(from);
                     float energy = from.ReadSingle();
                     var way = Vector(from);
-                    if (Near(who, at, 4)) Hit(wing, at, Mathf.Min(energy, 4000), way);
+                    if (Near(who, at, 4)) Hit(wing, at, Mathf.Min(energy, 4000), way, physical: true);
                     return true;
                 }
                 case Rammed when !guest:

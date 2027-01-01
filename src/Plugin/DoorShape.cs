@@ -32,6 +32,7 @@ namespace RetubedCoop
 
         internal readonly Cut[] Cuts;
         internal readonly Rect? Window;
+        internal readonly Mesh LinedFrame;
         internal readonly Rect Whole;
         internal readonly int MetalParts, GlassParts;
         // From the wing's own space to along, up and through, and back.
@@ -112,6 +113,58 @@ namespace RetubedCoop
                             }
                 }
             foreach (var cut in Cuts) Rims(cut);
+            if (Window is { } opening) LinedFrame = LineWindow(metal, opening);
+        }
+
+        // Frost used to hide the open space between the two metal faces. Close
+        // the reveal with the same opaque material, even when all the glass is gone.
+        // Bake it into the shared frame once, without extra renderers or colliders.
+        private Mesh LineWindow(List<Vert>[] metal, Rect hole)
+        {
+            Vector2[] corners = { hole.min, new(hole.xMax, hole.yMin), hole.max, new(hole.xMin, hole.yMax) };
+            var rim = new List<Vert>();
+            var vertices = metal.SelectMany(s => s).ToArray();
+            for (int side = 0; side < 4; side++)
+            {
+                var a = corners[side];
+                var b = corners[(side + 1) % 4];
+                var edge = (b - a).normalized;
+                var inward = new Vector2(-edge.y, edge.x);
+                var center = (a + b) / 2;
+                var nearest = vertices.OrderBy(v => ((Vector2)v.At - center).sqrMagnitude).First();
+                var around = vertices.Where(v => Mathf.Abs(Vector2.Dot((Vector2)v.At - center, inward)) < .025f &&
+                    Mathf.Abs(Vector2.Dot((Vector2)v.At - center, edge)) <= (b - a).magnitude * .5f + .005f).ToArray();
+                float low = around.Length > 0 ? Mathf.Min(PaneLow, around.Min(v => v.At.z)) : Low;
+                float high = around.Length > 0 ? Mathf.Max(PaneHigh, around.Max(v => v.At.z)) : High;
+                Vert Point(Vector2 p, float depth, Vector3 normal)
+                {
+                    var v = nearest;
+                    v.At = new Vector3(p.x, p.y, depth);
+                    v.Normal = normal;
+                    v.Uv += new Vector2(Vector2.Dot(p - center, edge), depth) * .003f;
+                    return v;
+                }
+                void Quad(Vert p, Vert q, Vert r, Vert t)
+                {
+                    if (Vector3.Dot(Vector3.Cross(q.At - p.At, r.At - p.At), p.Normal) < 0) (q,t) = (t,q);
+                    rim.AddRange(new[] { p,q,r,p,r,t });
+                }
+                // Recess the lip under the riveted face, avoiding coplanar flicker.
+                low = Mathf.Min(PaneLow, low + .002f);
+                high = Mathf.Max(PaneHigh, high - .002f);
+                var lip = inward * .002f;
+                var recess = inward * .008f;
+                Quad(Point(a + lip, low, inward), Point(b + lip, low, inward),
+                     Point(b + lip, high, inward), Point(a + lip, high, inward));
+                foreach (var normal in new[] { Vector3.forward, Vector3.back })
+                {
+                    float z = normal.z > 0 ? high : low;
+                    Quad(Point(a + lip, z, normal), Point(b + lip, z, normal),
+                         Point(b - recess, z, normal), Point(a - recess, z, normal));
+                }
+            }
+            metal[0].AddRange(rim);
+            return Build(metal.ToList(), frameOut);
         }
 
         private static Vector3 Snap(Vector3 v)
@@ -208,7 +261,7 @@ namespace RetubedCoop
             for (; count > 0 && cooked < Cuts.Length; count--, cooked++) if (Cuts[cooked].Glass) Solid(Cuts[cooked]);
         }
 
-        internal void Drop() { foreach (var cut in Cuts) if (cut.Solid) UnityEngine.Object.Destroy(cut.Solid); }
+        internal void Drop() { if (LinedFrame) UnityEngine.Object.Destroy(LinedFrame); foreach (var cut in Cuts) if (cut.Solid) UnityEngine.Object.Destroy(cut.Solid); }
 
         // In the space of the wing.
         internal Mesh Solid(Cut cut)

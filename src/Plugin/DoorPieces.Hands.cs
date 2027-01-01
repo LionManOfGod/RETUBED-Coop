@@ -182,6 +182,7 @@ namespace RetubedCoop
         // Where a hand has dragged it. More than that is force against the lock.
         internal void Drag(Leaves door, Wing wing, float wish, ulong by)
         {
+            if (wing.Fallen) return;
             bool locked = door.Door.IsLocked;
             float most = locked && !door.Passable ? Gives : 1, at = Mathf.Clamp(wish, 0, most);
             if (!door.Manual && Mathf.Abs(at - wing.At) < .004f && (!locked || wish < Gives * 2)) return;
@@ -244,7 +245,7 @@ namespace RetubedCoop
                 if (!door.Manual && !door.Passable) continue;
                 if (!guest && !door.Passable) PushBack(door);
                 foreach (var wing in door.Wings)
-                    if (wing && !held.Values.Any(h => h.Wing == wing) && Mathf.Abs(wing.At - wing.Goal) > .0005f)
+                    if (wing && !wing.Fallen && !held.Values.Any(h => h.Wing == wing) && Mathf.Abs(wing.At - wing.Goal) > .0005f)
                         // News comes twenty times a second. In between it glides, and does not stop and go.
                         Place(wing, Time.time < wing.HeldTill ? Mathf.MoveTowards(Mathf.Lerp(wing.At, wing.Goal, 1 - Mathf.Exp(-20 * Time.deltaTime)), wing.Goal, Time.deltaTime * .1f)
                             : Mathf.MoveTowards(wing.At, wing.Goal, Time.deltaTime * PushSpeed / Mathf.Max(.2f, wing.Slide.magnitude)));
@@ -256,12 +257,12 @@ namespace RetubedCoop
         // Host: whether the game should count it as open.
         private void Weigh(Leaves door)
         {
-            float wide = door.Wings.Sum(w => w ? w.At * w.Slide.magnitude : 0), all = door.Wings.Sum(w => w ? w.Slide.magnitude : 0);
+            float wide = door.Wings.Sum(w => w && !w.Fallen ? w.At * w.Slide.magnitude : 0), all = door.Wings.Sum(w => w && !w.Fallen ? w.Slide.magnitude : 0);
             bool open = door.Door.IsOpen, want = wide > Mathf.Min(Room, all * .6f) - (open ? .1f : 0);
             if (want != open && !door.Door.Animating) { door.Door.autoClose = false; Keep(door, () => door.Door.SetOpenInstantly(want)); }
-            if (held.Values.Any(h => h.Wing.Door == door.Door) || door.Wings.Any(w => w && Time.time < w.HeldTill) || door.Wings.Any(w => !w || w.Goal is > .004f and < .97f || w.At is > .004f and < .97f)) return;
+            if (held.Values.Any(h => h.Wing.Door == door.Door) || door.Wings.Any(w => w && Time.time < w.HeldTill) || door.Wings.Any(w => !w || !w.Fallen && (w.Goal is > .004f and < .97f || w.At is > .004f and < .97f))) return;
             // All the way open or shut: the game has it back, as long as its wings agree.
-            if (door.Wings.Select(w => w.At > .5f).Distinct().Count() > 1) return;
+            if (door.Wings.Where(w => !w.Fallen).Select(w => w.At > .5f).Distinct().Count() > 1) return;
             // Opened by hand: it is on its way back.
             if (want && door.Rest == 0) return;
             Keep(door, () => door.Door.SetOpenInstantly(want));
@@ -376,14 +377,15 @@ namespace RetubedCoop
                 var way = delta.normalized;
                 if (torso.TryGetComponent<Rigidbody>(out var chest) && !chest.isKinematic)
                     chest.AddForce(way * 1.8f, ForceMode.VelocityChange);
-                Bash(door, way);
+                var wing = door.Wings.Where(w => w && !w.Fallen)
+                    .OrderBy(w => (w.transform.TransformPoint(w.Frame.sharedMesh.bounds.center) - torso.position).sqrMagnitude).FirstOrDefault();
+                Bash(door, wing, way);
                 return;
             }
         }
 
-        private void Bash(Leaves door, Vector3 way)
+        private void Bash(Leaves door, Wing wing, Vector3 way)
         {
-            var wing = door.Wings.FirstOrDefault(w => w && !w.Fallen);
             if (!wing) return;
             door.NextBash = Time.time + .85f;
             var at = door.Door.transform.position + Vector3.up;
@@ -391,7 +393,7 @@ namespace RetubedCoop
             Noise(at, 24);
             Tell(Say(Bashed, to => to.Write((ushort)door.Index)));
             HitFrame(door, wing, 2800, way);
-            Debug.Log($"[Doors] NPC struck {door.Door.name} at {Time.time:F2}, frame damage {door.FrameHurt:F0} J.");
+            Debug.Log($"[Doors] NPC struck {door.Door.name} at {Time.time:F2}, frame damage {wing.FrameHurt:F0} J.");
         }
 
         // The button works from wherever somebody has left the door.
@@ -430,7 +432,7 @@ namespace RetubedCoop
 
         private void Bump(Wing wing, Collision hit)
         {
-            if (!On || wing.Fallen || hit.contactCount == 0) return;
+            if (!On || hit.contactCount == 0) return;
             float speed = hit.relativeVelocity.magnitude;
             if (speed < 2.5f) return;
             var hand = hit.rigidbody ? hit.rigidbody.GetComponent<HandCollider>() : null;
@@ -443,9 +445,12 @@ namespace RetubedCoop
             if (energy < 12) return;
             // The solid copies of what others hold are not theirs to swing here. Their own PC tells of it.
             if (hit.rigidbody.gameObject.layer == 10) return;
-            var way = -hit.relativeVelocity;
-            if (Vector3.Dot(way, wing.transform.position + Vector3.up - at) < 0 && Mathf.Abs(Vector3.Dot(way.normalized, wing.transform.TransformDirection(wing.Shape.Out.MultiplyVector(Vector3.forward)))) < .3f) return;
-            if (guest) TellHit(wing, at, energy, way); else Hit(wing, at, energy, way);
+            // Orient the relative velocity into the struck surface. Contact normals
+            // on the receiving panel point away from the incoming object.
+            var way = hit.relativeVelocity;
+            if (Vector3.Dot(way, hit.GetContact(0).normal) < 0) way = -way;
+            if (Vector3.Dot(way, wing.Panel.position + Vector3.up - at) < 0 && Mathf.Abs(Vector3.Dot(way.normalized, wing.Panel.TransformDirection(wing.Shape.Out.MultiplyVector(Vector3.forward)))) < .3f) return;
+            if (guest) TellHit(wing, at, energy, way); else Hit(wing, at, energy, way, physical: true);
         }
 
         // Whoever is fast enough goes through, on their own legs or thrown. The hit is worked out before the wall of the door stops them.
@@ -475,29 +480,42 @@ namespace RetubedCoop
                 float far = Vector3.Dot(gap, through) / slant;
                 if (far < -.1f || far > reach) continue;
                 var spot = feet + pace.normalized * far + Vector3.up * 1.1f;
-                if (door.Wings.Any(w => w && !w.Fallen && w.Shape.Whole.Contains(w.Local(spot)))) return door;
+                if (door.Wings.Any(w => Touches(w, spot))) return door;
             }
             return null;
         }
 
+        // Project the runner's chest onto the panel plane. Its width can span the
+        // seam even though the center point lies on only one panel.
+        private static bool Touches(Wing wing, Vector3 spot)
+        {
+            if (!wing || wing.Fallen) return false;
+            var local = wing.Local(spot);
+            var bounds = wing.Shape.Whole;
+            var player = Singleton<Player>.I;
+            float radius = player ? player.CharacterController.Motor.Capsule.radius : .26f;
+            var width = wing.transform.TransformVector(wing.Shape.Out.MultiplyVector(Vector3.right)).magnitude;
+            return local.y >= bounds.yMin && local.y <= bounds.yMax &&
+                Mathf.Abs(local.x - Mathf.Clamp(local.x, bounds.xMin, bounds.xMax)) * width <= radius;
+        }
+
         internal void Ram(Leaves door, Vector3 at, Vector3 pace, bool mine)
         {
+            var through = DoorSmash.Through(door.Door);
+            float speed = Vector3.Dot(through, pace);
+            if (pace.magnitude < CrashSpeed || Mathf.Abs(speed) < pace.magnitude * .5f || !Whole(door)) return;
+            var spot = at + pace * (Vector3.Dot(door.Door.transform.position - at, through) / speed);
+            var struck = door.Wings.Where(w => Touches(w, spot)).ToArray();
+            if (struck.Length == 0) return;
             Crashed++;
             if (guest && mine) TellCrash(door, at, pace);
             if (DoorSmash.Breakable(door.Door))
             {
-                Debug.Log($"[Doors] Somebody goes through {door.Door.name} at {pace.magnitude:F1} m/s.");
-                DoorSmash.Break(door.Door, pace);
-                return;
+                Debug.Log($"[Doors] Somebody hits {struck.Length} panels of {door.Door.name} at {pace.magnitude:F1} m/s.");
+                foreach (var wing in struck) Detach(door, wing, pace);
             }
-            if (guest) return;
-            // One impact against the lock, even when it spans both panels.
-            foreach (var wing in door.Wings)
-            {
-                if (!wing || wing.Fallen || !wing.Shape.Whole.Contains(wing.Local(at))) continue;
-                HitFrame(door, wing, 40 * pace.sqrMagnitude, pace);
-                break;
-            }
+            else if (!guest)
+                foreach (var wing in struck) HitFrame(door, wing, 40 * pace.sqrMagnitude, pace);
         }
     }
 }

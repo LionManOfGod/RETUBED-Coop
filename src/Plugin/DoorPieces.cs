@@ -16,8 +16,10 @@ namespace RetubedCoop
     // host has switched it on. The host decides what breaks. Every PC lets its own pieces fly.
     internal sealed partial class DoorPieces : IDisposable
     {
-        // Preserve the old armor ratio. All panels share the whole door's strength.
+        // Preserve the old armor ratio. Each panel takes damage independently.
         private const float ArmorFactor = 4.5f, LockHolds = 2, GlassHolds = 15;
+        internal const float FrameStrength = 80000;
+        private const float PhysicalResistance = 10, MinGlassImpact = 40;
         private const float BlastReach = 5, BlastForce = 9000;
         // Further away the glass is frosted again, and the game need not draw the rooms behind it.
         internal const float ClearWithin = 30;
@@ -38,13 +40,19 @@ namespace RetubedCoop
             internal Material[] Frosted;
             internal bool Clear;
             internal BoxCollider[] Boxes;
-            internal GameObject GlassPart;
+            internal GameObject GlassPart, Barrier;
+            internal Collider[] Barriers;
             internal Collider[] Solids;
             internal Rigidbody Body;
             internal Vector3 Start, Slide;
             internal Mesh GlassLook;
             // By hand: where it is now, and where it should be.
-            internal float At, Goal;
+            internal float At, Goal, FrameHurt;
+            internal Rigidbody FallenFrame;
+            internal Transform Panel => FallenFrame ? Frame.transform : transform;
+            internal bool SentRest;
+            internal uint LastPose;
+            internal float LastPush;
             // Until when another player counts as holding it, and the newest that each of them said of it.
             internal float HeldTill, LeftAt;
             internal readonly Dictionary<ulong, uint> Slid = new Dictionary<ulong, uint>();
@@ -54,8 +62,8 @@ namespace RetubedCoop
             private void OnDestroy() { if (GlassLook) Destroy(GlassLook); }
 
             internal bool There(int i) => !Gone[i];
-            internal Vector3 World(DoorShape.Cut cut) => transform.TransformPoint(Shape.Out.MultiplyPoint3x4(new Vector3(cut.Middle.x, cut.Middle.y, (cut.Low + cut.High) / 2)));
-            internal Vector2 Local(Vector3 world) => Shape.In.MultiplyPoint3x4(transform.InverseTransformPoint(world));
+            internal Vector3 World(DoorShape.Cut cut) => Panel.TransformPoint(Shape.Out.MultiplyPoint3x4(new Vector3(cut.Middle.x, cut.Middle.y, (cut.Low + cut.High) / 2)));
+            internal Vector2 Local(Vector3 world) => Shape.In.MultiplyPoint3x4(Panel.InverseTransformPoint(world));
             // Somebody swings something at it, or throws it.
             private void OnCollisionEnter(Collision hit) => Owner?.Bump(this, hit);
         }
@@ -70,12 +78,8 @@ namespace RetubedCoop
             // Where it pushes back to when nobody holds it: shut, or open if it was opened the usual way.
             internal int Rest;
             internal float NextPush;
-            internal float NextBash, FrameHurt, WaitingUntil;
+            internal float NextBash, WaitingUntil;
             internal DoorControlButton[] Controls = Array.Empty<DoorControlButton>();
-            internal Rigidbody FallenFrame;
-            internal bool SentRest;
-            internal uint LastPose;
-            internal float LastPush;
             internal int PlateHits;
             internal DoorControlButton Button;
             internal PROcclusionPortal Portal;
@@ -94,7 +98,7 @@ namespace RetubedCoop
         private static SurfaceMaterialDef glassDef, metalDef, armorDef;
         private readonly Dictionary<Material, Material> panes = new Dictionary<Material, Material>();
         private Material pattern;
-        private readonly List<(Wing Wing, Vector3 At, float Energy, Vector3 Way)> hits = new List<(Wing, Vector3, float, Vector3)>();
+        private readonly List<(Wing Wing, Vector3 At, float Energy, Vector3 Way, bool Physical)> hits = new();
         private readonly List<(Rigidbody Body, bool Glass)> debris = new List<(Rigidbody, bool)>();
         private bool guest;
         internal void SwitchSession(PoseSession next, bool asGuest)
@@ -203,6 +207,7 @@ namespace RetubedCoop
             wing.Gone = new bool[shape.Cuts.Length]; wing.Hurt = new float[shape.Cuts.Length];
             wing.Frame = frame; wing.Pane = pane; wing.Body = panel.GetComponent<Rigidbody>();
             wing.Armored = frame.sharedMesh.name.IndexOf("Armored", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (shape.LinedFrame) frame.sharedMesh = shape.LinedFrame;
             wing.Slide = slide;
             // The physical ones are at zero when shut. The others remember where they were.
             wing.Start = wing.Body ? Vector3.zero : panel.localPosition - (door.Door.IsOpen ? slide : Vector3.zero);
@@ -221,10 +226,13 @@ namespace RetubedCoop
                 };
                 wing.Boxes = parts.Select((p, i) => Fit(i == 0 ? box : panel.gameObject.AddComponent<BoxCollider>(), shape, p, shape.Low, shape.High)).ToArray();
                 foreach (var part in wing.Boxes) { part.sharedMaterial = box.sharedMaterial; part.enabled = box.enabled; }
-                wing.GlassPart = new GameObject("Co-op door glass") { layer = 0 };
+                wing.GlassPart = new GameObject("Co-op door glass");
                 wing.GlassPart.transform.SetParent(panel, false);
                 var sheet = Fit(wing.GlassPart.AddComponent<BoxCollider>(), shape, hole, shape.PaneLow, shape.PaneHigh);
-                glass.Add(sheet);
+                GlassCollision(sheet);
+                wing.Barrier = new GameObject("Window body barrier") { layer = LayerMask.NameToLayer("PlayerBarrier") };
+                wing.Barrier.transform.SetParent(wing.GlassPart.transform, false);
+                Barrier(Fit(wing.Barrier.AddComponent<BoxCollider>(), shape, hole, shape.PaneLow, shape.PaneHigh));
                 var face = wing.GlassPart.AddComponent<SurfaceMaterial>();
                 if (glassDef) face.Def = glassDef;
                 surfaces[face] = wing;
@@ -236,6 +244,25 @@ namespace RetubedCoop
             foreach (var part in wing.GetComponentsInChildren<Collider>(true)) Pass(part);
             AddHandle(wing);
             return wing;
+        }
+
+        // Keep the glass out of the opaque Environment sight mask. Override the
+        // default collision matrix for solid contacts on the actual ballistic shape.
+        private static void GlassCollision(Collider shape)
+        {
+            shape.layerOverridePriority = 1;
+            shape.includeLayers = LayerMask.GetMask("Default", "DefaultNoSelfCollide", "PlayerBody");
+            Pass(shape);
+            glass.Add(shape);
+        }
+
+        // The motor queries PlayerBarrier but skips Default. The barrier only
+        // participates in casts. Bullet and rigidbody hits use the original glass.
+        private static void Barrier(Collider shape)
+        {
+            shape.excludeLayers = ~0;
+            shape.layerOverridePriority = 2;
+            glass.Add(shape);
         }
 
         private static BoxCollider Fit(BoxCollider box, DoorShape shape, Rect area, float low, float high)
@@ -414,22 +441,25 @@ namespace RetubedCoop
             {
                 var hit = __0.Hits[i];
                 float energy = .5f * hit.Mass * hit.Velocity.sqrMagnitude;
-                if (energy > 0 && !float.IsInfinity(energy)) doors.hits.Add((wing, hit.Hit.point, energy, hit.Velocity));
+                if (energy > 0 && !float.IsInfinity(energy)) doors.Hit(wing, hit.Hit.point, energy, hit.Velocity);
             }
         }
 
-        internal void Hit(Wing wing, Vector3 at, float energy, Vector3 way)
+        internal void Hit(Wing wing, Vector3 at, float energy, Vector3 way, bool physical = false)
         {
-            if (On && !guest && wing && energy > 0 && !float.IsNaN(energy)) hits.Add((wing, at, energy, way));
+            if (On && !guest && wing && energy > 0 && !float.IsInfinity(energy)) hits.Add((wing, at, energy, way, physical));
         }
+
+        private readonly HashSet<Wing> pendingDamage = new();
 
         private void HitFrame(Leaves door, Wing wing, float energy, Vector3 way)
         {
-            if (!Whole(door) || !(energy > 0) || float.IsInfinity(energy)) return;
-            door.FrameHurt += energy / (wing.Armored ? ArmorFactor : 1) / (door.Door.IsLocked ? LockHolds : 1);
-            if (door.FrameHurt < DoorDamage.Strength) return;
+            if (wing.Fallen || !Whole(door) || !(energy > 0) || float.IsInfinity(energy)) return;
+            wing.FrameHurt += energy / (wing.Armored ? ArmorFactor : 1) / (door.Door.IsLocked ? LockHolds : 1);
+            if (session != null && !guest) pendingDamage.Add(wing);
+            if (wing.FrameHurt < FrameStrength) return;
             if (door.Door.IsLocked) Force(door);
-            DoorSmash.Break(door.Door, way);
+            Detach(door, wing, way);
         }
 
         private bool Whole(Leaves door) => door.Door && !DoorSmash.Is(door.Door) && (DoorSmash.Spared == null || !DoorSmash.Spared(door.Door));
@@ -445,9 +475,9 @@ namespace RetubedCoop
                 so.Pieces.Add(piece);
                 lost[wing] = (so.Pieces, power >= so.Power ? way : so.Way, Mathf.Max(power, so.Power));
             }
-            foreach (var (wing, at, energy, way) in hits)
+            foreach (var (wing, at, energy, way, physical) in hits)
             {
-                if (!wing || wing.Fallen || !(Of(wing.Door) is { } door) || !Whole(door)) continue;
+                if (!wing || !(Of(wing.Door) is { } door) || !wing.Fallen && !Whole(door)) continue;
                 var spot = wing.Local(at);
                 if (!(wing.Shape.Window is { } window && window.Contains(spot)))
                 {
@@ -456,7 +486,8 @@ namespace RetubedCoop
                 }
                 int piece = wing.Shape.At(spot, wing.There, true);
                 if (piece < 0 || DoorShape.Away(wing.Shape.Cuts[piece], spot) > .002f) continue;
-                Hurt(piece, energy, 0);
+                if (physical && energy < MinGlassImpact) continue;
+                Hurt(piece, physical ? energy / PhysicalResistance : energy, 0);
 
                 void Hurt(int i, float force, int round)
                 {
@@ -474,7 +505,6 @@ namespace RetubedCoop
             {
                 var wing = pair.Key;
                 var door = Of(wing.Door);
-                if (wing.Fallen) continue;
                 var gone = (bool[])wing.Gone.Clone();
                 foreach (int i in pair.Value.Pieces) gone[i] = true;
                 foreach (int i in wing.Shape.Loose(gone)) if (wing.Shape.Cuts[i].Glass) pair.Value.Pieces.Add(i);
@@ -486,11 +516,11 @@ namespace RetubedCoop
         // Every PC: these pieces are gone.
         private void Fell(Leaves door, Wing wing, int[] pieces, Vector3 way, float power, bool seen)
         {
-            if (!wing || wing.Fallen || !wing.GlassPart) return;
+            if (!wing || !wing.GlassPart) return;
             pieces = pieces.Where(i => i >= 0 && i < wing.Gone.Length && wing.Shape.Cuts[i].Glass && wing.There(i)).Distinct().ToArray();
             if (pieces.Length == 0) return;
             Split(wing);
-            foreach (int i in pieces) { wing.Gone[i] = true; wing.Solids[i].enabled = false; }
+            foreach (int i in pieces) { wing.Gone[i] = true; wing.Solids[i].enabled = wing.Barriers[i].enabled = false; }
             wing.Lost += pieces.Length;
             wing.Changed = true;
             Broke += pieces.Length;
@@ -506,6 +536,7 @@ namespace RetubedCoop
             var shape = wing.Shape;
             var sheet = wing.GlassPart.GetComponent<BoxCollider>();
             wing.Solids = new Collider[shape.Cuts.Length];
+            wing.Barriers = new Collider[shape.Cuts.Length];
             for (int i = shape.MetalParts; i < shape.Cuts.Length; i++)
             {
                 var solid = wing.GlassPart.AddComponent<MeshCollider>();
@@ -514,16 +545,22 @@ namespace RetubedCoop
                 solid.enabled = sheet.enabled;
                 Pass(solid);
                 wing.Solids[i] = solid;
-                glass.Add(solid);
+                GlassCollision(solid);
+                var barrier = wing.Barrier.AddComponent<MeshCollider>();
+                barrier.convex = true;
+                barrier.sharedMesh = solid.sharedMesh;
+                barrier.enabled = solid.enabled;
+                Barrier(barrier);
+                wing.Barriers[i] = barrier;
             }
-            sheet.enabled = false;
-            if (wing.Door is DoorSlidingPhysical) Unblock(wing.Door);
+            sheet.enabled = wing.Barrier.GetComponent<BoxCollider>().enabled = false;
+            if (!wing.Fallen && wing.Door is DoorSlidingPhysical) Unblock(wing.Door);
         }
 
         private static void Redraw(Wing wing)
         {
             wing.Changed = false;
-            if (!wing.Pane || wing.Fallen) return;
+            if (!wing.Pane) return;
             var old = wing.GlassLook;
             var left = Enumerable.Range(wing.Shape.MetalParts, wing.Shape.GlassParts).Where(wing.There);
             wing.Pane.sharedMesh = wing.GlassLook = wing.Shape.Look(left, wing.There, true);
@@ -555,14 +592,16 @@ namespace RetubedCoop
             body.angularDamping = .6f;
         }
 
+        internal System.Action<Rigidbody, Wing> InspectShards;
+
         private void Drop(Wing wing, DoorShape.Cut[] cuts, Vector3 way, float push)
         {
             var shape = wing.Shape;
             var middle = shape.Out.MultiplyPoint3x4(new Vector3(cuts.Average(c => c.Middle.x), cuts.Average(c => c.Middle.y), (cuts[0].Low + cuts[0].High) / 2));
             var root = new GameObject("Co-op glass piece") { layer = loose };
             root.SetActive(false);
-            root.transform.SetPositionAndRotation(wing.transform.TransformPoint(middle), wing.transform.rotation);
-            root.transform.localScale = wing.transform.lossyScale;
+            root.transform.SetPositionAndRotation(wing.Panel.TransformPoint(middle), wing.Panel.rotation);
+            root.transform.localScale = wing.Panel.lossyScale;
             var inside = new GameObject("Shape");
             inside.transform.SetParent(root.transform, false);
             inside.transform.localPosition = -middle;
@@ -583,8 +622,13 @@ namespace RetubedCoop
             Litter(body);
             root.AddComponent<Piece>().Own = own;
             root.SetActive(true);
-            body.position = root.transform.position += way * .05f;
-            body.linearVelocity = way * (push * UnityEngine.Random.Range(.6f, 1.1f)) + UnityEngine.Random.insideUnitSphere * .5f;
+            var normal = wing.Panel.TransformDirection(shape.Out.MultiplyVector(Vector3.forward)).normalized;
+            if (Vector3.Dot(way, normal) < 0) normal = -normal;
+            var scatter = Vector3.ProjectOnPlane(UnityEngine.Random.insideUnitSphere, normal) * .45f;
+            var carry = wing.FallenFrame ? wing.FallenFrame.GetPointVelocity(root.transform.position) : Vector3.zero;
+            body.position = root.transform.position += normal * .05f;
+            body.linearVelocity = carry + way * (push * UnityEngine.Random.Range(.75f, 1.1f)) + scatter;
+            if (InspectShards != null) InspectShards(body, wing);
             body.angularVelocity = UnityEngine.Random.insideUnitSphere * (2 + push);
             Track(body, true);
         }
@@ -626,61 +670,96 @@ namespace RetubedCoop
             }
         }
 
-        // DoorSmash calls once per panel. Both panels ride on the same rigidbody.
+        private void Detach(Leaves door, Wing wing, Vector3 way, bool sound = true)
+        {
+            if (!wing || wing.Fallen) return;
+            var normal = DoorSmash.Through(door.Door);
+            if (Vector3.Dot(normal, way) < 0) normal = -normal;
+            Burst(door.Door, wing.transform, normal);
+            if (door.Wings.All(w => !w || w.Fallen))
+            {
+                door.Manual = false;
+                DoorSmash.Break(door.Door, normal, sound);
+            }
+            else if (sound) DoorSmash.Crash(wing.FallenFrame.worldCenterOfMass);
+        }
+
+        private sealed class FallenContact : MonoBehaviour
+        {
+            internal Wing Wing;
+            private void OnCollisionEnter(Collision hit)
+            {
+                if (Wing && Wing.Owner == Active) Wing.Owner.Bump(Wing, hit);
+            }
+        }
+
+        // Native full-door breaks also call this once for each panel.
         private bool Burst(Door it, Transform panel, Vector3 way)
         {
             if (!On || !(Of(it) is { } door)) return false;
             Prepare(door);
-            var wing = door.Wings.FirstOrDefault(w => w && w.transform == panel);
-            if (!wing) return false;
-            if (wing.Fallen) return true;
+            var w = door.Wings.FirstOrDefault(x => x && x.transform == panel);
+            if (!w) return false;
+            if (w.Fallen) return true;
+            foreach (var pair in held.ToArray()) if (pair.Value.Wing == w && pair.Key) pair.Key.ForceDrop();
+            Handle(w, false);
+            w.Fallen = true;
+            w.HeldTill = 0;
             var root = new GameObject("Co-op fallen door");
-            root.transform.SetPositionAndRotation(it.transform.position + Vector3.up, it.transform.rotation);
-            float mass = 0;
-            door.Manual = false;
-            foreach (var w in door.Wings)
+            root.transform.SetPositionAndRotation(panel.TransformPoint(w.Frame.sharedMesh.bounds.center), it.transform.rotation);
+            var part = new GameObject("Frame", typeof(MeshFilter), typeof(MeshRenderer)) { layer = panel.gameObject.layer };
+            part.transform.SetPositionAndRotation(panel.position, panel.rotation);
+            part.transform.localScale = panel.lossyScale;
+            part.transform.SetParent(root.transform, true);
+            var from = w.Frame.GetComponent<MeshRenderer>();
+            var paint = part.GetComponent<MeshRenderer>();
+            paint.sharedMaterials = from.sharedMaterials;
+            var block = new MaterialPropertyBlock();
+            from.GetPropertyBlock(block);
+            paint.SetPropertyBlock(block);
+            var mesh = w.Frame.sharedMesh;
+            w.Frame = part.GetComponent<MeshFilter>();
+            w.Frame.sharedMesh = mesh;
+            var material = part.AddComponent<SurfaceMaterial>();
+            material.Def = w.GetComponent<SurfaceMaterial>().Def;
+            var plate = part.AddComponent<FramePlate>();
+            foreach (var box in w.Boxes)
             {
-                if (!w || w.Fallen) continue;
-                var shape = w.Shape;
-                var left = Enumerable.Range(shape.MetalParts, shape.GlassParts).Where(w.There).Select(i => shape.Cuts[i]).ToList();
-                Fly(w, left, way, 9000);
-                Handle(w, false);
-                w.Fallen = true;
-                var part = new GameObject("Frame", typeof(MeshFilter), typeof(MeshRenderer));
-                part.transform.SetPositionAndRotation(w.transform.position, w.transform.rotation);
-                part.transform.localScale = w.transform.lossyScale;
-                part.transform.SetParent(root.transform, true);
-                part.GetComponent<MeshFilter>().sharedMesh = w.Frame.sharedMesh;
-                var from = w.Frame.GetComponent<MeshRenderer>();
-                var paint = part.GetComponent<MeshRenderer>();
-                paint.sharedMaterials = from.sharedMaterials;
-                var block = new MaterialPropertyBlock();
-                from.GetPropertyBlock(block);
-                paint.SetPropertyBlock(block);
-                var material = part.AddComponent<SurfaceMaterial>();
-                material.Def = w.GetComponent<SurfaceMaterial>().Def;
-                part.AddComponent<FramePlate>();
-                foreach (var box in w.Boxes)
-                {
-                    var solid = part.AddComponent<BoxCollider>();
-                    solid.center = box.center;
-                    solid.size = box.size * .92f;
-                }
-                mass += shape.Whole.width * shape.Whole.height * (w.Armored ? 95 : 45);
+                var solid = part.AddComponent<BoxCollider>();
+                solid.center = box.center;
+                solid.size = box.size;
+                solid.sharedMaterial = box.sharedMaterial;
+                Pass(solid);
             }
-            var body = door.FallenFrame = root.AddComponent<Rigidbody>();
-            body.mass = Mathf.Max(1, mass);
-            foreach (var plate in root.GetComponentsInChildren<FramePlate>()) { plate.Frame = body; plate.Door = door; }
-            frames.Add(door);
+            if (w.GlassPart)
+            {
+                w.GlassPart.transform.SetParent(part.transform, false);
+                var pane = new GameObject("Window", typeof(MeshFilter), typeof(MeshRenderer));
+                pane.transform.SetPositionAndRotation(w.Pane.transform.position, w.Pane.transform.rotation);
+                pane.transform.localScale = w.Pane.transform.lossyScale;
+                pane.transform.SetParent(part.transform, true);
+                pane.GetComponent<MeshFilter>().sharedMesh = w.Pane.sharedMesh;
+                pane.GetComponent<MeshRenderer>().sharedMaterials = w.PaneLook.sharedMaterials;
+                w.Pane = pane.GetComponent<MeshFilter>();
+                w.PaneLook = pane.GetComponent<MeshRenderer>();
+            }
+            // Leave the original transform for the game's sliding motor and its sibling.
+            foreach (var box in w.Boxes) box.enabled = false;
+            from.forceRenderingOff = true;
+            foreach (var look in panel.GetComponentsInChildren<MeshRenderer>(true)) look.forceRenderingOff = true;
+            var body = w.FallenFrame = root.AddComponent<Rigidbody>();
+            root.AddComponent<FallenContact>().Wing = w;
+            body.mass = Mathf.Max(1, w.Shape.Whole.width * w.Shape.Whole.height * (w.Armored ? 95 : 45));
+            plate.Frame = body;
+            plate.Door = door;
+            frames.Add(w);
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             body.maxDepenetrationVelocity = 2;
             body.sleepThreshold = .04f;
             body.angularDamping = .55f;
-            // Clear the jamb before the first physics step, like the original door debris.
             body.position += way * .35f;
             body.linearVelocity = way * 8 + Vector3.up;
             body.angularVelocity = Vector3.Cross(Vector3.up, way) * 3;
-            // Keep the sleeping compound collider out of the cosmetic debris pool.
             return true;
         }
 
@@ -689,24 +768,22 @@ namespace RetubedCoop
             if (!On || guest || source is not (FragExplosion or ForceExplosion)) return;
             foreach (var door in All)
             {
-                // Count one blast against the frame, regardless of panel or triangle count.
-                Wing closest = null;
-                float best = BlastReach;
-                Vector3 point = default;
                 foreach (var wing in door.Wings)
                 {
                     if (!wing || wing.Fallen || (wing.transform.position + Vector3.up - at).sqrMagnitude > (BlastReach + 3) * (BlastReach + 3)) continue;
+                    float best = BlastReach;
+                    Vector3 point = default;
                     for (int i = 0; i < wing.Gone.Length; i++)
                     {
                         if (wing.Gone[i]) continue;
                         var spot = wing.World(wing.Shape.Cuts[i]);
                         float far = (spot - at).magnitude;
                         if (far >= BlastReach) continue;
-                        if (wing.Shape.Cuts[i].Glass) hits.Add((wing, spot, BlastForce * Mathf.Pow(1 - far / BlastReach, 2), spot - at));
-                        else if (far < best) { best = far; closest = wing; point = spot; }
+                        if (wing.Shape.Cuts[i].Glass) Hit(wing, spot, BlastForce * Mathf.Pow(1 - far / BlastReach, 2), spot - at);
+                        else if (far < best) { best = far; point = spot; }
                     }
+                    if (best < BlastReach) Hit(wing, point, best < 3 ? FrameStrength : FrameStrength / 2, point - at);
                 }
-                if (closest) Hit(closest, point, best < 3 ? DoorDamage.Strength : DoorDamage.Strength / 2, point - at);
             }
         }
 
@@ -719,6 +796,7 @@ namespace RetubedCoop
 
         private static void Place(Wing wing, float at)
         {
+            if (wing.Fallen) return;
             wing.At = at;
             var spot = wing.Start + wing.Slide * at;
             if ((wing.transform.localPosition - spot).sqrMagnitude < 1e-10f) return;
@@ -751,6 +829,9 @@ namespace RetubedCoop
             if (!guest) Settle();
             Hands();
             Rest();
+            foreach (var wing in pendingDamage)
+                if (wing) Tell(Say(Damage, to => { to.Write((ushort)wing.Index); to.Write((byte)wing.Number); to.Write(wing.FrameHurt); }));
+            pendingDamage.Clear();
             SyncFrames();
             foreach (var door in All) foreach (var wing in door.Wings) if (wing && wing.Changed) Redraw(wing);
             if (Time.unscaledTime < portalsAt) return;
@@ -772,7 +853,7 @@ namespace RetubedCoop
                 foreach (var wing in door.Wings)
                 {
                     if (!wing) continue;
-                    if (wing.Lost > 0 || wing.At > .01f) open = true;
+                    if (wing.Fallen || wing.Lost > 0 || wing.At > .01f) open = true;
                     if (!wing.PaneLook || wing.Fallen) continue;
                     if (near) open = true;
                     if (wing.Clear == near) continue;

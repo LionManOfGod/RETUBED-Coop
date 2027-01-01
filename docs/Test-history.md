@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Co-op 0.57.6
+
+On 2027-01-01 the candidate passed two isolated desktop pairs. All four logs loaded Multiplayer 0.57.6 at 1.83 m with seven mods, no missing methods, exceptions, crashes or unexpected feature shutdowns. The solo guard verified both roots and 78 entries after each run. The final offline suite passed with 222 PASS lines.
+
+- `./tests/CheckOwnSaves.ps1 -Raid doors -RaidSeed 5 -Seconds 420` passed in 197 seconds (173814 / 173824). Each panel took 80,000 J independently. The guest missed a break deliberately, recovered the detached panel and the other panel's damage, and saw the second break. The remaining panel could slide. Left and right sprints preserved the opposite panel's 123 J. Center sprints on both peers detached both panels as separate bodies. The test closes the door again if it opened during the walking approach. A sleeping frame woke on a pistol hit. The disabled button, repeated NPC strikes against one panel, two-person pull, alarm and responder cap passed.
+- A real pistol broke one section and passed 393 J through. Behind metal the catcher measured 26 J for 9 mm and 597 J for the rifle. Twenty 30 J contacts did not accumulate damage. A fresh section broke at 150 J. Projectiles and thrown magazines from opposite sides launched fragments in the direction of impact. The player motor mask was checked using sphere casts across individual sections, including the fallen and emptied pane. A physics probe on the NPC and ragdoll layer stayed against the intact pane. Reviewed host and guest images of the tinted pane, opaque recess and missing sections. This does not establish headset comfort or full-body behavior in every pose.
+- `./tests/CheckOwnSaves.ps1 -Raid runs -TubeOverflow -Seconds 260` passed in 139 seconds (174159 / 174209). The guest inventory file contained 96 items on page one and the only matching magazine on page two. The campaign alarm brought one new squad.
+
 ## After 0.57.5 — campaign tube and alarm
 
 2027-01-01, local development build based on 0.57.5. Ran `./tests/CheckOwnSaves.ps1 -Raid runs -TubeOverflow -Seconds 260` with disposable host and guest profiles, seed -2000510018, simulated headsets at 1.83 m. Logs 170156 and 170206 loaded seven plugins each, with no exceptions or crashes. Both solo roots were unchanged. The offline suite also exited successfully with 222 PASS lines.
