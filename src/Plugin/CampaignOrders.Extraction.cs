@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using Footlong.Serialization;
+using Footlong.Content;
 using UnityEngine;
 using Order = Footlong.WorkOrderDefinition.WorkOrderData;
 
@@ -11,6 +12,70 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignOrders
     {
+        // Persist the expected append in the same checkpoint as the old counter.
+        // A failed append leaves zero credit. A successful native objective save
+        // replaces both together. Never dispatch gameplay or payout events in the Hub.
+        private sealed class ArmsDeposit
+        {
+            public Guid Buyer;
+            public int Index;
+            public string RecordHash;
+        }
+        private ArmsDeposit preparingFirearm;
+
+        private static string RecordHash(string record)
+        {
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            return Convert.ToBase64String(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(record)));
+        }
+
+        private static bool IsSingleFirearm(CompoundObjectState state) =>
+            state.Objects.Count(part => part.ItemDef.GetAsset<ItemDef>() is ItemDef def && def &&
+                def.TryGetProperty<ItemWorkOrderMetadataDef>(out var metadata) &&
+                metadata.Category == ItemWorkOrderMetadataDef.ItemWorkOrderCategory.Firearm) == 1;
+
+        internal void PrepareFirearm(CampaignAccount account, CompoundObjectState state, string record, long now)
+        {
+            if (!active || OwnSaves.Active) return;
+            var manager = Singleton<WorkOrderManager>.I;
+            var order = manager.runningWorkOrders.FirstOrDefault(o => o.isRunning && !o.isCompleted &&
+                !o.isProcGen && o.woRef.RefId == ArmsRef);
+            if (order == null || order.objectives.Count() != 1) return;
+            var goal = order.objectives.Single();
+            // Only intermediate increments. Completion belongs to the native reward flow.
+            if (goal.id != 0 || goal.completeProgress != 3 || goal.progress < 0 || goal.progress >= 2 ||
+                goal.isCompleted || goal.objectiveAction != EventTracker.EventType.FacilityItemExtractedViaTube ||
+                goal.constraints.Count() != 1 || goal.constraints.Single()._itemCategory !=
+                ItemWorkOrderMetadataDef.ItemWorkOrderCategory.Firearm || !IsSingleFirearm(state)) return;
+            preparingFirearm = new ArmsDeposit { Buyer = account.Owner, Index = account.Stash.Count,
+                RecordHash = RecordHash(record) };
+            try
+            {
+                if (!Save(now,true)) throw new IOException("Cannot checkpoint the pending firearm.");
+            }
+            finally { preparingFirearm = null; }
+        }
+
+        private void ResolveFirearm(Checkpoint saved)
+        {
+            var pending = saved.PendingFirearm;
+            if (pending.Buyer == Guid.Empty || pending.Index < 0 || string.IsNullOrEmpty(pending.RecordHash) ||
+                !saved.RunningWorkOrdersRefs.Contains(ArmsRef) || saved.CompletedWorkOrdersRefs.Contains(ArmsRef) ||
+                saved.CompletedObjectives.Contains(ArmsKey) ||
+                !saved.ObjectiveProgress.TryGetValue(ArmsKey,out int progress) || progress < 0 || progress >= 2 ||
+                !saved.ObjectiveProgressTarget.TryGetValue(ArmsKey,out int target) || target != 3)
+                throw new InvalidDataException("Invalid pending firearm checkpoint.");
+            var account = new CampaignAccount(Path.Combine(Path.GetDirectoryName(path),"guests"),pending.Buyer);
+            if (!account.Exists || account.Stash.Count < pending.Index)
+                throw new InvalidDataException("Missing firearm buyer account or stash history.");
+            if (account.Stash.Count == pending.Index) return;
+            var record = account.Stash[pending.Index];
+            if (RecordHash(record) != pending.RecordHash)
+                throw new InvalidDataException("Pending firearm does not match the buyer stash.");
+            saved.ObjectiveProgress[ArmsKey] = progress + 1;
+            Debug.Log("[Orders] Recovered one committed firearm objective.");
+        }
+
         // Capture values, not references alone. Native event listeners update the
         // same objective objects in place and may reset, unlock or retire a task.
         private static Func<bool> WatchProgress(WorkOrderManager manager)

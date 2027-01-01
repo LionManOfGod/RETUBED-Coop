@@ -10,7 +10,7 @@ namespace RetubedCoop
     {
         // The disposable watcher stops the host after the durable deposit, before
         // the shared body is consumed or the transfer can acknowledge success.
-        private void InterruptPurchase(uint id, bool pending = false)
+        private void InterruptPurchase(uint id, bool pending = false, bool blocked = false)
         {
             string key = Environment.GetEnvironmentVariable("RETUBED_COOP_TRADE_INTERRUPT");
             if (string.IsNullOrEmpty(key)) return;
@@ -25,7 +25,9 @@ namespace RetubedCoop
             if (lab.Parent?.Name != "build" || !proof.Exists || (proof.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidOperationException("Missing isolated trade interruption directory.");
 
-            if (pending)
+            if (blocked)
+                Debug.Log($"[Tube] PASS held uncommitted purchase id={id} seed={storage.TradeParkSeed}");
+            else if (pending)
                 Debug.Log($"[Tube] PASS journaled extraction before replacement id={id} seed={storage.TradeParkSeed}");
             else
             {
@@ -56,7 +58,7 @@ namespace RetubedCoop
                 stream.Write(bytes,0,bytes.Length);
                 stream.Flush(true);
             }
-            Debug.Log($"[Tube] PASS committed before acknowledgement id={id} seed={storage.TradeParkSeed}");
+            Debug.Log($"[Tube] PASS {(blocked ? "blocked" : "committed")} before acknowledgement id={id} seed={storage.TradeParkSeed}");
             File.Move(marker + ".tmp",marker);
             System.Threading.Thread.Sleep(15000);
             throw new TimeoutException("Trade interruption watcher failed.");

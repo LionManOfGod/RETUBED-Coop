@@ -99,6 +99,7 @@ namespace RetubedCoop
         internal bool RestartingGuest;
         internal byte[] RestartReceipt;
         internal uint AcceptedRestartPose;
+        internal long AcceptedRestartAt;
         internal long RestartUntil;
 
         // Anchor packets have no pocket list. Freeze only already stored

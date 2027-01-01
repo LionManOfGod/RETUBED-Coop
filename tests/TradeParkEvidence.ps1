@@ -119,6 +119,7 @@ function Test-ParkedEvidence {
         if (!$PSBoundParameters.ContainsKey('Writer')) { $Writer = $lateWriter }
         if (!$PSBoundParameters.ContainsKey('Reader')) { $Reader = $lateReader }
     }
+    if ($TradeExtract) { $Server = @($Server) + '[Orders] Full payout players=2 items=0 money=0 XP=25' }
     $samples = $Server,$Writer,$Reader
     $paths = foreach ($i in 0..2) {
         $file = Join-Path $folder "player_$i.log"
@@ -168,7 +169,7 @@ function Test-ParkedEvidence {
     }
     if ($Reject) { throw "Accepted corrupt evidence, expected $Reject" }
     if ($TradeExtract) {
-        if ($handoff.Count -ne (2 + [int]$PendingExtraction.IsPresent + [int]$CheckObjectives.IsPresent + [int]$ArmsOrder.IsPresent) -or
+        if ($handoff.TutorialRecipients -ne 0 -or $handoff.Count -ne (3 + [int]$PendingExtraction.IsPresent + [int]$CheckObjectives.IsPresent + [int]$ArmsOrder.IsPresent) -or
             $handoff.ContainsKey('ArmsOrder') -ne $ArmsOrder.IsPresent -or
             ($ArmsOrder -and ($handoff.ArmsOrder -isnot [bool] -or !$handoff.ArmsOrder)) -or
             $handoff.ContainsKey('CheckObjectives') -ne $CheckObjectives.IsPresent -or
@@ -181,7 +182,7 @@ function Test-ParkedEvidence {
         }
         $suffix = if ($CheckObjectives) { ' -CheckObjectives' } elseif ($PendingExtraction) { ' -PendingExtraction' } elseif ($ArmsOrder) { ' -ArmsOrder' } else { '' }
         $commands = @($result -cmatch '^Reopen twice with ')
-        if ($commands.Count -ne 1 -or [string]$commands[0] -cne "Reopen twice with ./tests/ReopenTrade.ps1 -Profile $profileId -TradeSeed -42$suffix") {
+        if ($commands.Count -ne 1 -or [string]$commands[0] -cne "Reopen twice with ./tests/ReopenTrade.ps1 -Profile $profileId -TradeSeed -42$suffix -TutorialRecipients 0") {
             throw 'Wrong reopen command or switches.'
         }
     } elseif ($handoff.Count) { throw 'Unexpected reopen profile without extraction.' }
@@ -198,7 +199,7 @@ try {
     # Account contents are covered separately. Check dispatch without reading any real profile.
     Set-Content -LiteralPath "$folder/VerifyRestartAccounts.ps1" -Value @'
 [CmdletBinding()]
-param([guid]$Profile,[switch]$TradePark,[switch]$TradeExtract,[int]$TradeSeed,[switch]$PendingExtraction)
+param([guid]$Profile,[int]$TutorialRecipients,[switch]$TradePark,[switch]$TradeExtract,[int]$TradeSeed,[switch]$PendingExtraction)
 if (!$TradePark) { throw 'Wrong account verifier mode.' }
 if ($TradeExtract -and $TradeSeed -ne -42) { throw 'Wrong purchase seed.' }
 if (!$TradeExtract -and $PSBoundParameters.ContainsKey('TradeSeed')) { throw 'Unexpected purchase seed.' }

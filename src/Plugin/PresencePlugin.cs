@@ -1501,7 +1501,7 @@ namespace RetubedCoop
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
                             session.RouteChanges < (RepeatHandsTrial ? 2 : 1) || session.Accepted < resumedPackets + 20)) return;
                         if (guest && (now < 1000 + rejoinedAt || !TradePeerReady)) return;
-                        if (guest && handTrade && !handFollowing) return;
+                        if (guest && handTrade && (!handFollowing || now < purchaseAt + 1200)) return;
                         if (guest && ColdRescueTrial && !campaign.Doors.ColdReplayReady()) return;
                         if (TradeExtract && !ExtractPurchase(now)) return;
                         if (ParkedRewardTrial && guest)

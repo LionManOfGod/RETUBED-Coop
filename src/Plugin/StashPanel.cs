@@ -23,7 +23,7 @@ namespace RetubedCoop
         {
             // A desktop controller can be left on the floor when the simulated headset rises.
             // Reach toward the stash before either withdrawal.
-            if (trial && guest && trialDrawn && (trialItem == 0 || hidden && !Verified) && frame.Head.IsValid)
+            if (trial && guest && (trialDrawn || tradeSettled) && (trialItem == 0 || hidden && !Verified) && frame.Head.IsValid)
             {
                 var h = frame.Head;
                 var hand = new TrackedPose(h.X + .2f, h.Y - .25f, h.Z + .35f, 0, 0, 0, 1);
@@ -80,6 +80,9 @@ namespace RetubedCoop
                 if (!Verified) return;
                 // A withdrawal clears Bought, even when the host rolls it back.
                 tradeSettled = true;
+                // Give the simulated right hand a pose above the floor before the
+                // host validates this buyer's reach, just as for normal stash draws.
+                if (guest) trialAt = System.Math.Max(trialAt, now + 200);
                 purchasedRevision = session.StashRevision;
                 originalContainer = session.Visible[0];
                 Verified = false;

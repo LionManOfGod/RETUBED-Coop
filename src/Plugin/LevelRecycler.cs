@@ -33,6 +33,8 @@ namespace RetubedCoop
         internal Terminal AnyTerminal => fixture?.Terminal;
         internal PrivateExtraction ExtractorTrial => extraction;
         internal bool IsPreview(Interactable item) => extraction.IsPreview(item);
+        internal static bool PreviewSeeds(Storable stored, HashSet<int> seeds) =>
+            active != null && active.guest && active.extraction.PreviewSeeds(stored,seeds);
         internal static bool IsActivePreview(Interactable item) => item && active != null && active.guest &&
             (active.IsPreview(item) || active.IsPreview(SharedItems.Primary(item)));
         private bool lifted;

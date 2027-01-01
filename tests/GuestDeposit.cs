@@ -30,6 +30,36 @@ static partial class Program
                 a.Balance == 20 && a.RewardId == ledger && a.Paid("entry") && a.Experience == 25 &&
                 a.Meat == 1 && a.Metal == 2 && a.Mustard == 3 && a.Stash.SequenceEqual(expected);
 
+            var supply = Directory.CreateDirectory(Path.Combine(root.FullName,"failure")).FullName;
+            var buyers = Path.Combine(supply,"guests");
+            var receiver = new CampaignAccount(buyers,owner);
+            receiver.Reward("entry",20,1,2,3,25,new[] { "container" });
+            string heldPath;
+            using (receiver.LockExtractionTrial(false))
+            using (receiver.LockExtractionTrial(true))
+            {
+                Refuse<IOException>(() => receiver.SaveExtraction("loaded pistol"),"expected two blocked paths");
+                heldPath = receiver.HoldTube(supply,"loaded pistol");
+                Check(receiver.Stash.Count == 1 && new CampaignAccount(buyers,owner).Stash.Count == 1,
+                    "held extraction must not acknowledge or credit");
+            }
+            var intact = File.ReadAllBytes(heldPath);
+            File.WriteAllBytes(heldPath,intact.Take(intact.Length-1).ToArray());
+            Refuse<InvalidDataException>(() => CampaignAccount.RecoverTubes(supply),"accepted damaged tube");
+            File.WriteAllBytes(heldPath,intact);
+            Check(CampaignAccount.RecoverTubes(supply) == 1,"held extraction missing");
+            File.WriteAllBytes(heldPath,intact);
+            Check(CampaignAccount.RecoverTubes(supply) == 0 && !File.Exists(heldPath),"replayed held item");
+            var settled = new CampaignAccount(buyers,owner);
+            Check(settled.Stash.SequenceEqual(new[] {"container","loaded pistol"}) &&
+                settled.RewardId == receiver.RewardId && settled.Balance == 20 && settled.Paid("entry") &&
+                settled.Experience == 25 && settled.Meat == 1 && settled.Metal == 2 && settled.Mustard == 3,
+                "held extraction changed account history");
+            heldPath = settled.HoldTube(supply,"another pistol");
+            settled.Save(21);
+            Refuse<InvalidDataException>(() => CampaignAccount.RecoverTubes(supply),"overwrote newer buyer");
+            Check(new CampaignAccount(buyers,owner).Balance == 21,"changed conflicting buyer");
+            Console.WriteLine("PASS blocked tube, corrupt hold, two reopens, replay and conflicting buyer");
             var stale = Open();
             int callbacks = 0;
             buyer.SaveExtraction("ordinary",() => callbacks++);

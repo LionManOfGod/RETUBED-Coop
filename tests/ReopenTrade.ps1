@@ -1,22 +1,33 @@
 # Reopen the extracted purchase in two consecutive fresh pairs, never in the source profile.
 [CmdletBinding()]
 param([Parameter(Mandatory)][guid]$Profile, [Parameter(Mandatory)][int]$TradeSeed,
-      [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder)
+      [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [switch]$BeforeCredit, [switch]$BlockedTube, [ValidateRange(0,2)][int]$TutorialRecipients)
+$stageMode = @{ PendingExtraction=$true }
+if ($BlockedTube) {
+    if ($PendingExtraction) { throw 'Ambiguous extraction stage.' }
+    $stageMode = @{ BlockedTube=$true }
+    $PendingExtraction = $true
+}
 $ErrorActionPreference = 'Stop'
 if ($PendingExtraction -and $CheckObjectives) { throw 'Pending extraction precedes guest objective credit.' }
 if ($ArmsOrder -and ($PendingExtraction -or $CheckObjectives)) { throw 'Use -ArmsOrder without -PendingExtraction or -CheckObjectives.' }
 $project = Split-Path -Parent $PSScriptRoot
 $lab = Join-Path $project 'build/lab'
 $checks = @{ TradePark=$true; TradeExtract=$true; TradeSeed=$TradeSeed }
+if ($BeforeCredit) {
+    if (!$ArmsOrder -or !$PSBoundParameters.ContainsKey('TutorialRecipients')) { throw 'Missing Arms recovery payout evidence.' }
+}
+if ($PSBoundParameters.ContainsKey('TutorialRecipients')) { $checks.TutorialRecipients = $TutorialRecipients }
 $verifier = Join-Path $PSScriptRoot 'VerifyRestartAccounts.ps1'
-if ($PendingExtraction) { & $verifier -Profile $Profile @checks -PendingExtraction }
+if ($PendingExtraction) { & $verifier -Profile $Profile @checks @stageMode }
 else { & $verifier -Profile $Profile @checks }
 
 # Read the expected log messages from the already validated source RCC2 accounts.
 # Each process must report its own ledger, including the buyer's actual tutorial XP.
 function Read-ExpectedAudit([string]$Folder,[switch]$Staged) {
     $account = Get-ChildItem -LiteralPath $Folder -File -Filter '*.account' -Force
-    if ($Staged) { $account = Get-Item -LiteralPath "$($account.FullName).extract" -Force }
+    if ($Staged -and $BlockedTube) { $account = Get-ChildItem -LiteralPath (Split-Path -Parent $Folder) -Filter 'tube-*.pending' -File }
+    elseif ($Staged) { $account = Get-Item -LiteralPath "$($account.FullName).extract" -Force }
     $reader = [IO.BinaryReader]::new($account.OpenRead())
     try {
         $reader.BaseStream.Position = 20
@@ -45,7 +56,7 @@ function Get-TradeRecoveryProof([guid]$Id,[switch]$Staged) {
     $backup = "$primary.bak"
     if ($Staged) {
         $backup = $primary
-        $primary = "$primary.extract"
+        $primary = if ($BlockedTube) { (Get-ChildItem -LiteralPath $slotPath -Filter 'tube-*.pending' -File).FullName } else { "$primary.extract" }
     } elseif ((Test-Path -LiteralPath "$primary.deposit") -or (Test-Path -LiteralPath "$primary.extract")) {
         throw 'Extraction decision was not cleared.'
     }
@@ -62,7 +73,7 @@ function Assert-TradeRecovery([guid]$Id,[string[]]$Proof,[switch]$Staged) {
     }
 }
 
-function Assert-TradeObjectives([guid]$Id,[switch]$ArmsOrder) {
+function Assert-TradeObjectives([guid]$Id,[switch]$ArmsOrder,[switch]$PendingCredit) {
     $file = "$lab/PairHost/profiles/$Id/coop/slot-1/WorkOrders.json.gz"
     $stream = [IO.Compression.GZipStream]::new([IO.File]::OpenRead($file),[IO.Compression.CompressionMode]::Decompress)
     $reader = [IO.StreamReader]::new($stream)
@@ -70,7 +81,10 @@ function Assert-TradeObjectives([guid]$Id,[switch]$ArmsOrder) {
     if ($ArmsOrder) {
         $order = 'extref://footlong.base/wo_armsprocurement'
         $keys = @($order + '_0')
-        $progress = 1
+        $progress = if ($PendingCredit) { 0 } else { 1 }
+        if ($BeforeCredit -and ([bool]$data.PendingFirearm -ne $PendingCredit.IsPresent)) {
+            throw 'Unexpected pending firearm decision.'
+        }
         $goal = 3
         foreach ($field in 'RunningWorkOrdersRefs','UnlockedWorkOrdersRefs','CompletedWorkOrdersRefs') {
             $refs = $data.$field
@@ -103,6 +117,7 @@ function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$
     if ($logs.Count -ne 1) { throw "Expected one new $Role process." }
     $log = $logs[0]
     $lines = @(Get-Content -LiteralPath $log.FullName)
+    if ($BlockedTube -and @($lines -cmatch '^\[Tube\] Recovered held extractions count=').Count -ne [int]($Role -eq 'Host' -and $pass -eq 1)) { throw 'Unexpected held recovery count.' }
     $paths = @($lines -cmatch '^\[Recomp\] user data folder ')
     $folder = Join-Path $pair "profiles\$Session"
     if ($paths.Count -ne 1 -or $paths[0] -ne "[Recomp] user data folder (-recomp-userdata): $folder") {
@@ -120,6 +135,9 @@ function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$
         throw "Wrong $Role ledger, balance, stash, XP or audit sequence."
     }
     if (($CheckObjectives -or $ArmsOrder) -and $Role -eq 'Host') {
+        if ($BeforeCredit -and @($lines -ceq '[Orders] Recovered one committed firearm objective.').Count -ne [int]($pass -eq 1)) {
+            throw 'Unexpected number of recovered firearms.'
+        }
         $marker = if ($ArmsOrder) { '[Orders] PASS reopened guest order firearms=1/3' }
                   else { '[Orders] PASS reopened guest objectives tube=3 extraction=3' }
         $orders = @($lines -cmatch '\[Orders\] (?:(?:Restored|Recovered) host work orders|PASS reopened guest |Reopened ledger=)' -creplace '^\[Info\s+:Multiplayer by LionManOfGod\] ','')
@@ -133,10 +151,11 @@ function Assert-AuditLog([string]$Role,[guid]$Session,[datetime]$Since,[string]$
 }
 
 $slot = "$lab/PairHost/profiles/$Profile/coop/slot-1"
-if ($CheckObjectives -or $ArmsOrder) { Assert-TradeObjectives $Profile -ArmsOrder:$ArmsOrder }
+if ($CheckObjectives -or $ArmsOrder) { Assert-TradeObjectives $Profile -ArmsOrder:$ArmsOrder -PendingCredit:$BeforeCredit }
 $expected = @{ Host=(Read-ExpectedAudit "$slot/host"); Guest=(Read-ExpectedAudit "$slot/guests" -Staged:$PendingExtraction) }
 if ($PendingExtraction) { $proof = @(Get-TradeRecoveryProof $Profile -Staged) }
 $settings = @{ RETUBED_COOP_TRADE_INTERRUPT=$null; RETUBED_COOP_TRIAL_PAYOUT='audit'; RETUBED_COOP_TRIAL_TRADE_AUDIT='1' }
+if ($checks.ContainsKey("TutorialRecipients")) { $settings.RETUBED_COOP_TRIAL_TUTORIAL_RECIPIENTS = [string]$TutorialRecipients }
 if ($CheckObjectives) { $settings.RETUBED_COOP_TRIAL_TRADE_OBJECTIVES = '1' }
 if ($ArmsOrder) { $settings.RETUBED_COOP_TRIAL_ARMS_ORDER = '1' }
 foreach ($entry in Get-ChildItem Env:RETUBED_COOP_TRIAL_*) {
@@ -155,13 +174,13 @@ try {
         & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $source -NewProfile $fresh
         $recover = $PendingExtraction -and $pass -eq 1
         if ($recover) {
-            & $verifier -Profile $fresh @checks -PendingExtraction
+            & $verifier -Profile $fresh @checks @stageMode
             Assert-TradeRecovery $fresh $proof -Staged
         } else {
             $baseline = if ($PendingExtraction) { $source } else { $Profile }
             & $verifier -BeforeProfile $baseline -Profile $fresh @checks
         }
-        if ($CheckObjectives -or $ArmsOrder) { Assert-TradeObjectives $fresh -ArmsOrder:$ArmsOrder }
+        if ($CheckObjectives -or $ArmsOrder) { Assert-TradeObjectives $fresh -ArmsOrder:$ArmsOrder -PendingCredit:($BeforeCredit -and $pass -eq 1) }
         $start = [datetime]::UtcNow
         & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
         foreach ($role in 'Host','Guest') {
@@ -179,7 +198,7 @@ try {
         $source = $fresh
     }
     if ($PendingExtraction) {
-        & $verifier -Profile $Profile @checks -PendingExtraction
+        & $verifier -Profile $Profile @checks @stageMode
         Assert-TradeRecovery $Profile $proof -Staged
     }
 } finally {

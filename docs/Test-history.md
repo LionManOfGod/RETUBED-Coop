@@ -2,6 +2,26 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Blocked guest extraction
+
+C4.10 passed on 2027-01-01 with `./tests/CheckTradeRecovery.ps1 -BlockedTube` and DLL SHA256 `7397D9A6CF1DF97F5FEB92BB3D45159AC8D4CA0A7FF075634FFB78272A9F5A6A`. Disposable host 084019, buyer 084032 and replacement 084116 locked both the ordinary account and extraction stages. The host saved an independent copy in the slot folder. The watcher stopped the host before acknowledgement. Neither guest credit nor a deposit decision was issued. The buyer still had only the original container. The first restored pair 084147 and 084159 recovered the exact held account, retained the previous account as backup and reported a single recovery. The next pair 084228 and 084241 had identical account bytes and no repeat recovery. Both showed the original three-part pistol, unchanged container, receipts and balances of 10 and 20. The original blocked profile still matched after the two reopens. All seven processes loaded the mod at 1.83 m simulated height. The solo guard verified 78 entries in two roots.
+
+This requires a writable slot folder. A total storage outage still requires keeping the host running until the retry or physical return. Earlier runs exposed a long filename in Unity and an unsupported backup character. The final encoding preserves both complete hashes inside the existing restore rules.
+
+## Arms Procurement before credit
+
+C2.10 passed on 2027-01-01 with `./tests/CheckTradeRecovery.ps1 -ArmsOrder -InterruptExtract -BeforeCredit` on DLL SHA256 `DA1F1C33E08258EAE39D12CF5F029E9F37AC591FDA8B14DF6B2A1FF502BC4172`. Host 082329, buyer 082341 and replacement 082425 used the disposable scripted Arms Procurement unlock. The failed write stayed at 0/3 when the recovery reader examined the unchanged account. The retry installed the original loaded pistol before the watcher stopped the host. The saved objective still read 0/3 with the expected append pending. The first restored pair 082457 and 082509 applied one credit and cleared the pending record. The next pair 082538 and 082551 retained 1/3 without another recovery. Both reopens preserved the exact account bytes, one loaded firearm, original container and balances 10 and 20. All seven logs showed the mod loaded and simulated height 1.83 m. The solo guard matched 78 entries across two roots.
+
+The later interruption after mission credit also passed on the same DLL with host 082746, guest 082759 and replacement 082843. Restored pairs 082914/082927 and 082956/083008 retained the loaded purchase and 1/3.
+
+Attempts 081458 and 081746 exposed early credit from a shared preview mistaken for personal loot. The guest now identifies the stored wrapper and checks all spawned parts. The first reopen after 081946 restored credit but the test host waited for tutorial XP that was never paid. The final run checked the observed recipients against both ledgers. Recovery here covers intermediate Arms Procurement progress in the co-op checkpoint. Native completion payouts and other objectives require separate checks.
+
+## Shared hand return on a local development build
+
+N1.11 remains open for a release candidate. The 2027-01-01 desktop pair ran CheckHandReturn on build E05939F37E229AB5023DAE9E15E0B0E19E66AB76E1E179CEA7B4A7B3F7DD70E9. Host 080905, original buyer 080917 and returning buyer 081001 all logged 1.83 m. With shortened startup waits, the new process returned after 25,023 ms. The driver took two open-hand samples and waited at least 75 ms from the first snapshot before squeezing. Pistol 47 returned to the buyer’s right hand at epoch 1 with unchanged fingerprint. Confirmation took 733 ms after the host accepted the signed restart pose and 844 ms from route authentication. Opening the hand produced one release and epoch 2. Both accounts matched the single facility payout, seller balance 10 and buyer balance 20. The verifier initially rejected the new release event. Replay of the same logs passed after requiring it in order, as did synthetic failure checks.
+
+The earlier driver waited 220 ms. Host 080712 measured 776 ms after the signed restart, missing the 750 ms requirement. The guest timed out and logged a spawn-room exception during cleanup. Earlier attempts 080312 and 080503 timed from route authentication. Repeat the slower grip and the prompt control on the candidate. L6 still needs real controllers and normal startup.
+
 ## 0.57.1 desktop tests
 
 - cap571-impact passed on host and guest in 235 seconds. With five squads present, the Magpies and Breakers investigated gunfire. Both moved closer after the security alarm. Repeating the call and adding another shot did not recruit a third squad.

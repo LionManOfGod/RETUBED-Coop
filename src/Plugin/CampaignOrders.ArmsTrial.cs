@@ -43,6 +43,18 @@ namespace RetubedCoop
             Debug.Log("[Orders] PASS armed guest order firearms=0/3");
         }
 
+        internal void CheckBlockedFirearm()
+        {
+            if (!ArmsTrialEnabled()) return;
+            var current = Singleton<WorkOrderManager>.I;
+            VerifyArmsOrder(current,0);
+            var saved = (Checkpoint)LoadCheckpoint(current.SaveData,path);
+            if (saved.PendingFirearm == null) throw new InvalidDataException("Missing failed append decision.");
+            ResolveFirearm(saved);
+            VerifyArmsData(saved,0);
+            Debug.Log("[Orders] PASS blocked firearm remained at 0/3");
+        }
+
         internal void CheckArmsTrial(string phase)
         {
             if (!ArmsTrialEnabled()) return;

@@ -108,7 +108,7 @@ namespace RetubedCoop
         {
             if (Verified)
             {
-                if (handTrial) shared.CheckHandBody(restoredBody,owner,epoch);
+                if (handTrial) shared.CheckTradeParkLease(restoredBody,0,Side.None,epoch);
                 return;
             }
             if (!HubReady)

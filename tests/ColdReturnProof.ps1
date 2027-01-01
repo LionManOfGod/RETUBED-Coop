@@ -34,12 +34,12 @@ if ($Logs[0].CreationTimeUtc -gt $Logs[1].CreationTimeUtc -or $Logs[0].LastWrite
     throw 'Guest processes must belong to the same live host run.'
 }
 $server,$writer,$reader = $lines
-$cut = '^\[Tube\] PASS (?:committed|interrupted) before acknowledgement'
+$cut = '^\[Tube\] PASS (?:committed|blocked|interrupted) before acknowledgement'
 if ($Interrupted) {
     $commit = @($server -cmatch $cut)
     $pending = @($reader -cmatch $cut)
     if (!$ShortSlides -or $writer -cmatch $cut -or $commit.Count -ne 1 -or $pending.Count -ne 1 -or
-        $commit[0] -cnotmatch '^\[Tube\] PASS committed before acknowledgement id=([1-9]\d*) seed=-?[1-9]\d*$' -or
+        $commit[0] -cnotmatch '^\[Tube\] PASS (?:committed|blocked) before acknowledgement id=([1-9]\d*) seed=-?[1-9]\d*$' -or
         $pending[0] -cne "[Tube] PASS interrupted before acknowledgement id=$($Matches[1])") {
         throw 'Missing or mismatched interruption evidence.'
     }

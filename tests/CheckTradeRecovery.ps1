@@ -1,6 +1,16 @@
 # One serial desktop job covers the purchase, restart, extraction and two restored pairs.
 [CmdletBinding()]
-param([switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder)
+param([switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [switch]$BeforeCredit, [switch]$BlockedTube)
+$cutoff = @{}
+if ($BlockedTube) {
+    if ($BeforeCredit -or $ArmsOrder -or $PendingExtraction -or $CheckObjectives) { throw 'Use -BlockedTube separately.' }
+    $cutoff.BlockedTube = $true
+    $InterruptExtract = $true
+}
+if ($BeforeCredit) {
+    if (!$ArmsOrder -or !$InterruptExtract) { throw 'Use -BeforeCredit with -ArmsOrder -InterruptExtract.' }
+    $cutoff.BeforeCredit = $true
+}
 if ($ArmsOrder -and ($CheckObjectives -or $PendingExtraction)) { throw 'Use -ArmsOrder separately.' }
 if ($PendingExtraction -and $CheckObjectives) { throw 'The pending cutoff precedes objective credit.' }
 if ($PendingExtraction) { $InterruptExtract = $true }
@@ -16,7 +26,7 @@ $plugin = [IO.File]::Open("$build/RetubedCoop.dll",[IO.FileMode]::Open,[IO.FileA
 try {
     $digest = (Get-FileHash -InputStream $plugin -Algorithm SHA256).Hash
     Invoke-SoloGuard -Roots $roots -Action {
-        & "$PSScriptRoot/GuestRestart.ps1" -TradePark -ColdReturn -ShortSlides -TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -CheckObjectives:$CheckObjectives -ArmsOrder:$ArmsOrder -TradeResult $check
+        & "$PSScriptRoot/GuestRestart.ps1" -TradePark -ColdReturn -ShortSlides -TradeExtract -InterruptExtract:$InterruptExtract -PendingExtraction:$PendingExtraction -CheckObjectives:$CheckObjectives -ArmsOrder:$ArmsOrder -TradeResult $check @cutoff
         if (!$check.Profile -or !$check.TradeSeed) { throw 'Missing verified purchase for restart.' }
         & "$PSScriptRoot/ReopenTrade.ps1" @check
     }

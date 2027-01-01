@@ -22,6 +22,9 @@ namespace RetubedCoop
             [Newtonsoft.Json.JsonProperty]
             public string[] CoopReceipts { get; set; }
 
+            [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+            public ArmsDeposit PendingFirearm { get; set; }
+
             [Newtonsoft.Json.JsonProperty]
             public Dictionary<ExternalReference,int> CoopFlags { get; set; }
 
@@ -261,6 +264,8 @@ namespace RetubedCoop
                     }
                 // A legacy slot opened after guest play must not inherit guest unlocks.
                 RestoreFlags(pending.Flags);
+                if (restore is Checkpoint saved && saved.PendingFirearm != null)
+                    ResolveFirearm(saved);
                 Copy(restore, current);
                 manager.runningWorkOrders.Clear();
                 manager.ReloadWorkorders();
@@ -277,6 +282,8 @@ namespace RetubedCoop
                 Debug.Log("[Orders] PASS native host work order checkpoint restored.");
             }
             active = true;
+            if (restore is Checkpoint recovered && recovered.PendingFirearm != null && !Save(0,true))
+                throw new IOException("Cannot settle the pending firearms checkpoint.");
         }
 
         private void TestRecovery(Func<string, Data> load, Data current)
@@ -349,6 +356,7 @@ namespace RetubedCoop
             if (!manager || manager.SaveData == null) return false;
             next = now + 5000;
             var snapshot = (Checkpoint)Snapshot(manager);
+            snapshot.PendingFirearm = preparingFirearm;
             snapshot.CoopReceipts = snapshot.TransientWorkOrdersProcTemplate.Select(Receipt).ToArray();
             snapshot.CoopRolls = snapshot.TransientWorkOrdersProcTemplate
                 .Select(a => rolls.TryGetValue(a,out var roll) ? roll : null).ToArray();

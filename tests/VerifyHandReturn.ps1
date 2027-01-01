@@ -84,6 +84,7 @@ $carry = @(
     '[Carry] PASS durable travel debit'
     "[Carry] Restored Right content=$catalog parts=3 instance=$original"
     $stages[1]
+    "[Carry] Released $id side=Right age=0 allowed=True right=0/0"
 )
 $travel = @($server -match '\[Carry\]|\[TradePark\] PASS (?:hub|restored) owner=|\[Campaign\] Generated seed=')
 if ($travel.Count -ne $carry.Count -or (Compare-Object $carry $travel -CaseSensitive -SyncWindow 0) -or
@@ -94,6 +95,11 @@ if ($travel.Count -ne $carry.Count -or (Compare-Object $carry $travel -CaseSensi
 $grip = "id=$id epoch=$lease hand=Right"
 $wait = "[HandReturn] PASS waiting $grip"
 $done = '[Rejoin] PASS live facility tracking resumed.'
+$timing = @($server -cmatch '^\[GripDeadline\]')
+if ($timing.Count -ne 2 -or $timing[0] -cnotmatch "^\[GripDeadline\] PASS signed return id=$id ms=(\d{1,3})$" -or
+    [int]$Matches[1] -gt 750 -or $timing[1] -cne "[GripDeadline] PASS released once id=$id epoch=$([long]$lease+1)") {
+    throw 'Missing or invalid signed grip timing and single release.'
+}
 $proof = @()
 $proof += ,@(
     '[Trade] PASS reopened both accounts and matched all three weapon parts'
@@ -105,8 +111,11 @@ $proof += ,@(
     $stages[1..3]
     ($gap[0] -creplace '^\[Info\s+:Multiplayer by LionManOfGod\] ','')
     $wait
+    $timing[0]
     "[HandReturn] PASS rebound $grip"
     $stages[4]
+    $carry[-1]
+    $timing[1]
     $done
 )
 $proof += ,@(
@@ -126,7 +135,7 @@ $proof += ,@(
     '[Rejoin] PASS preserved guest damage and retained equipment.'
     $done
 )
-$eventPattern = '\[HandReturn\]|\[Trade(?:Park)?\] PASS |\[Campaign\] Generated seed=|\[Rejoin\] (?:fresh process |Saved guest return ticket|Restored guest position|PASS (?:live facility|quitting original|preserved guest damage))'
+$eventPattern = '\[GripDeadline\]|\[Carry\] Released |\[HandReturn\]|\[Trade(?:Park)?\] PASS |\[Campaign\] Generated seed=|\[Rejoin\] (?:fresh process |Saved guest return ticket|Restored guest position|PASS (?:live facility|quitting original|preserved guest damage))'
 for ($i=0; $i -lt 3; $i++) {
     $actual = @($peers[$i] -match $eventPattern -creplace '^\[Info\s+:Multiplayer by LionManOfGod\] (?=\[Rejoin\])','')
     if ($actual.Count -ne $proof[$i].Count -or (Compare-Object $proof[$i] $actual -CaseSensitive -SyncWindow 0)) {

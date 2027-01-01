@@ -9,10 +9,16 @@ param(
     [switch]$GuardPistol,
     [switch]$SplitPurchase,
     [switch]$TradePark,
+    [ValidateRange(0,2)][int]$TutorialRecipients,
     [switch]$TradeExtract,
     [int]$TradeSeed,
-    [switch]$PendingExtraction
+    [switch]$PendingExtraction,
+    [switch]$BlockedTube
 )
+if ($BlockedTube) {
+    if ($PendingExtraction) { throw 'Ambiguous extraction stage.' }
+    $PendingExtraction = $true
+}
 $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
 $compare = $PSBoundParameters.ContainsKey('BeforeProfile')
@@ -48,7 +54,10 @@ function Read-Record([IO.BinaryReader]$Reader,[int]$Limit) {
 # staged deposit. Decode the original snapshot directly, including the OWR1 tail.
 function Read-Account([IO.FileInfo]$File,[guid]$Owner,[switch]$Staged) {
     $filename = $Owner.ToString('N') + '.account'
-    if ($Staged) { $filename += '.extract' }
+    if ($Staged -and $BlockedTube) {
+        if ($File.Name -cnotmatch ('^tube-' + $Owner.ToString('N') + '-[A-Za-z0-9_.]{43}-[A-Za-z0-9_.]{43}\.pending$')) { throw 'Wrong held owner.' }
+        $filename = $File.Name
+    } elseif ($Staged) { $filename += '.extract' }
     if ($File.Length -lt 28 -or $File.Length -gt 32MB -or $File.Name -cne $filename) {
         throw 'Invalid account filename or length.'
     }
@@ -99,7 +108,11 @@ function Read-Pair([guid]$Id) {
     if ($owners.host -eq $owners.guests) { throw 'Shared player identity.' }
     # Only the buyer's exact DEP2 decision and staged account may remain in pending mode.
     $allowed = @()
-    if ($PendingExtraction) {
+    $holds = @(Get-ChildItem -LiteralPath $folder -Filter 'tube-*.pending' -Force)
+    if ($holds.Count -ne [int]$BlockedTube.IsPresent) { throw 'Unexpected held extraction count.' }
+    if ($BlockedTube) {
+        $allowed = @($holds[0].FullName)
+    } elseif ($PendingExtraction) {
         $path = [IO.Path]::GetFullPath("$folder/guests/$($owners.guests.ToString('N')).account")
         $allowed = @("$path.deposit","$path.extract")
     }
@@ -122,7 +135,17 @@ function Read-Pair([guid]$Id) {
         if ($files.Count -ne 1) { throw 'Expected one account for each player.' }
         $pair[$role] = Read-Account $files[0] $owners[$role]
     }
-    if ($PendingExtraction) {
+    if ($BlockedTube) {
+        $pair.HeldPath = $holds[0].FullName
+        $pair.Staged = Read-Account $holds[0] $owners.guests -Staged
+        $tags = foreach ($hash in $pair.guests.Hash,$pair.Staged.Hash) {
+            $bytes = [byte[]]@(for ($i = 0; $i -lt 64; $i+=2) { [Convert]::ToByte($hash.Substring($i,2),16) })
+            [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('/','_').Replace('+','.')
+        }
+        if ($holds[0].BaseName -cne "tube-$($owners.guests.ToString('N'))-$($tags[0])-$($tags[1])") {
+            throw 'Held item differs from the unchanged buyer or original saved purchase.'
+        }
+    } elseif ($PendingExtraction) {
         $decision = Get-Item -LiteralPath "$path.deposit" -Force
         if ($decision.Length -ne 84) { throw 'Invalid decision length.' }
         $r = [IO.BinaryReader]::new($decision.OpenRead())
@@ -264,7 +287,7 @@ try {
             if ($PendingExtraction) {
                 if ($after.Staged.Items.Count -ne 2) { throw 'Expected one staged item.' }
                 $parts = $after.Staged.Items[1].Objects
-                $purchasePath = "$($buyer.FullName).extract"
+                $purchasePath = if ($BlockedTube) { $after.HeldPath } else { "$($buyer.FullName).extract" }
                 $previousHash = $after.guests.Hash
             } else {
                 $parts = $after.guests.Items[1].Objects
@@ -305,9 +328,13 @@ try {
         foreach ($role in 'host','guests') {
             $account = $after[$role]
             $hasTutorial = $account.Receipts.Contains($tutorial)
-            if (!$account.Receipts.Contains($entry) -or ($role -eq 'host' -and !$hasTutorial) -or
+            $badTutorial = if ($PSBoundParameters.ContainsKey('TutorialRecipients')) {
+                $hasTutorial -ne ($TutorialRecipients -ge $(if ($role -eq 'host') { 1 } else { 2 }))
+            } else { $role -eq 'host' -and !$hasTutorial }
+            if (!$account.Receipts.Contains($entry) -or $badTutorial -or
                 $account.Paid -ne (1 + [int]$hasTutorial) -or $account.XP -ne (25 * $account.Paid) -or
                 $account.Meat -ne 0 -or $account.Metal -ne 0 -or $account.Mustard -ne 0) {
+                Write-Verbose "Unexpected $role rewards. Tutorial=$hasTutorial entry=$($account.Receipts.Contains($entry)) receipts=$($account.Paid) xp=$($account.XP)"
                 throw 'Unexpected work order rewards.'
             }
         }
@@ -319,7 +346,8 @@ try {
     throw "Offline check failed during $phase."
 }
 Write-Host "PASS isolated owners, host stash=$($after.host.Items.Count) guest stash=$($after.guests.Items.Count) reward receipts=$($after.host.Paid+$after.guests.Paid)"
-if ($PendingExtraction) { Write-Host 'PASS seller 10, buyer 20, one pending loaded purchase with matching decision, container and receipts.' }
+if ($BlockedTube) { Write-Host 'PASS uncommitted purchase held separately, no account change or deposit decision.' }
+elseif ($PendingExtraction) { Write-Host 'PASS seller 10, buyer 20, one pending loaded purchase with matching decision, container and receipts.' }
 elseif ($TradeExtract) { Write-Host 'PASS seller 10, buyer 20, one original loaded purchase appended with container and receipts unchanged.' }
 elseif ($TradePark) { Write-Host 'PASS seller balance 10, buyer balance 20, only the buyer container remains in storage.' }
 if ($compare) { Write-Host 'PASS same campaign and byte-identical host and guest accounts after restart.' }

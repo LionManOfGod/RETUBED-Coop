@@ -591,6 +591,7 @@ namespace RetubedCoop
                     recalls.Remove(id);
                     ApproveLoose(id,track);
                     track.AcceptedRestartPose = packet.Frame.Sequence;
+                    track.AcceptedRestartAt = now;
                     track.RestartUntil = now + 15000;
                     track.RestartingGuest = false;
                 }

@@ -70,6 +70,8 @@ namespace RetubedCoop
             var hand = new TrackedPose(h.X+.3f,height,h.Z+.3f,0,0,0,1);
             var reach = new PoseFrame(frame.Sequence,frame.TimeMilliseconds,h,frame.LeftHand,hand,
                 leftSlot:mounted.LeftSlot,rightSlot:mounted.RightSlot,pockets:mounted.Pockets);
+            if (!TradePark && handFollowing && now - purchaseAt >= 700)
+                return shared.RequestLive(reach,false,false,0,0,true,Side.None,now);
             ItemState gun = default;
             foreach (var state in shared.States())
             {
@@ -93,7 +95,9 @@ namespace RetubedCoop
             }
             if (purchaseId != gun.Id || purchaseEpoch != gun.Epoch)
                 throw new InvalidOperationException("Changed shared hand identity.");
-            bool pressing = TradePark || now - purchaseAt >= 220;
+            // L6 holds the grip while tracking resumes. Sample the pending
+            // proxy twice first to prove an open hand cannot take control.
+            bool pressing = TradePark || (handSamples >= 2 && now - purchaseAt >= 75);
             var pose = shared.RequestLive(reach,false,pressing,0,0,true,Side.None,now);
             if (!pressing)
             {
@@ -123,12 +127,25 @@ namespace RetubedCoop
     internal sealed partial class TradeParkTrial
     {
         private bool handTrial, heldBeforeLoss;
-        private int emptyPoses;
+        private int emptyPoses, openPoses;
 
         private void CheckReturnedHand(PoseSession session, SharedItems shared, Interactable body, long now)
         {
             if (body != restoredBody || !ReferenceEquals(shared,restoredScene))
                 throw new InvalidOperationException("Shared hand body was replaced.");
+            if (freshPoses >= 8 && session.Tracks.TryGetValue(owner,out var current) &&
+                current.Latest.RightGrip.Id == 0 && current.Latest.LeftGrip.Id == 0 &&
+                (current.Latest.Movement & PoseFrame.MovementSample) != 0)
+            {
+                shared.CheckTradeParkLease(body,0,Side.None,epoch + 1);
+                if (unchecked((int)(current.Latest.Sequence - lastSequence)) <= 0) return;
+                lastSequence = current.Latest.Sequence;
+                if (++openPoses < 4) return;
+                epoch++;
+                Debug.Log($"[GripDeadline] PASS released once id={id} epoch={epoch}");
+                Verified = true;
+                return;
+            }
             shared.CheckHandBody(body,owner,epoch);
             if (!lastPose.HasValue)
             {
@@ -177,10 +194,19 @@ namespace RetubedCoop
             if (emptyPoses < 2 || frame.RightGrip.Id != id || frame.RightGrip.Epoch != epoch ||
                 !frame.RightReference.IsValid || shared.CurrentHolder(body,now) != owner)
                 throw new InvalidOperationException("Unexpected right-hand rebind.");
-            if (++freshPoses < 8) return;
+            if (freshPoses == 0)
+            {
+                // Route authentication precedes the signed restart and its accepted pose.
+                if (track.AcceptedRestartAt < session.LastRouteChangeAt || track.AcceptedRestartAt > resumedAt.Value)
+                    throw new InvalidOperationException("Missing signed restart pose.");
+                long elapsed = now - track.AcceptedRestartAt;
+                Debug.Log($"[GripTiming] route={now-session.LastRouteChangeAt} signed={elapsed}");
+                if (elapsed < 0 || elapsed > 750) throw new TimeoutException($"Right grip took {elapsed} ms.");
+                Debug.Log($"[GripDeadline] PASS signed return id={id} ms={elapsed}");
+            }
+            if (++freshPoses != 8) return;
             Debug.Log($"[HandReturn] PASS rebound id={id} epoch={epoch} hand=Right");
             Check(shared,"returned",id,Side.Right,epoch);
-            Verified = true;
         }
     }
 }

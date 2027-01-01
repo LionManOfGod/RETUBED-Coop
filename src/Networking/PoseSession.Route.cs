@@ -14,6 +14,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong,RouteCheck> checks = new();
         private readonly byte[] routePacket = new byte[64];
         private long nextRenewal;
+        internal long LastRouteChangeAt { get; private set; }
         internal int RouteChanges { get; private set; }
 
         // Capture only a confirmed facility. A ticket identifies a candidate for
@@ -90,6 +91,7 @@ namespace RetubedCoop
             if (difference != 0) return false;
             checks.Remove(id);
             party[id] = source;
+            LastRouteChangeAt = now;
             RouteChanges++;
             track.NextResume = 0;
             track.ResumedThrough = null;

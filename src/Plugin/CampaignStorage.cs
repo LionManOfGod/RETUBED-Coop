@@ -33,6 +33,8 @@ namespace RetubedCoop
             slot = directory;
             session.UploadScope = CampaignAccount.UploadScope(slot);
             CampaignAccount.RecoverTrade(directory);
+            int recoveredTubes = CampaignAccount.RecoverTubes(directory);
+            if (recoveredTubes > 0) Debug.Log($"[Tube] Recovered held extractions count={recoveredTubes}");
             Stock = new CampaignStock(directory);
             journal = new RewardJournal(slot,json => JsonConvert.DeserializeObject<Payout>(json),
                 RewardAccount,RefreshReward,message => Debug.LogWarning("[Orders] " + message),rewardBuffer);
@@ -393,7 +395,19 @@ namespace RetubedCoop
         }
 
         private bool blockedTrialWrite;
-        public bool TryExtractGuest(ulong player, Interactable item, long now, bool traded = false, Action staged = null)
+        private readonly Dictionary<uint,string> heldTubes = new();
+
+        internal void CancelTube(uint id)
+        {
+            if (!heldTubes.TryGetValue(id,out var held)) return;
+            // Never return a physical copy until its pending recovery is gone.
+            File.Delete(held);
+            heldTubes.Remove(id);
+        }
+
+        internal bool HeldTube(uint id) => heldTubes.ContainsKey(id);
+
+        public bool TryExtractGuest(ulong player, uint id, Interactable item, long now, bool traded = false, Action staged = null, Action installed = null)
         {
             // Save the original host object, never a serialized graph supplied by a peer.
             var state = ObjectSerialization.SaveObjectState(item.gameObject, !item.GetComponent<FirearmBase>());
@@ -420,7 +434,7 @@ namespace RetubedCoop
                         staged();
                     };
                 }
-                Append(player, new List<CompoundObjectState> { state },checkpoint);
+                Append(player, new List<CompoundObjectState> { state },checkpoint,now,id);
                 if (staged != null) throw new InvalidOperationException("Missed extraction interruption.");
             }
             catch (Exception error) when (account.Stash.Count == before &&
@@ -430,6 +444,7 @@ namespace RetubedCoop
                 {
                     if (staged != null || !lockedPurchase || !(error is IOException) || player != TradeParkOwner) throw;
                     VerifyTradeAccounts(true);
+                    if (installed != null) Orders.CheckBlockedFirearm();
                 }
                 if (trial && !blockedTrialWrite && (lockedPurchase || Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SAVE_RETRY") == "1"))
                 {
@@ -441,6 +456,8 @@ namespace RetubedCoop
             }
             if (blockedTrialWrite) Debug.Log("[Tube] PASS guest stash saved after retry.");
             if (RepeatTrial) Debug.Log($"[Tube] Guest extracted seed={state.Objects[0].InstanceSeed}");
+            CancelTube(id);
+            installed?.Invoke();
             // A listener failure after the durable deposit must not leave a second copy.
             try
             {
@@ -488,7 +505,7 @@ namespace RetubedCoop
             Debug.Log("[Carry] PASS durable travel debit");
         }
 
-        private void Append(ulong player, List<CompoundObjectState> added, Action staged = null)
+        private void Append(ulong player, List<CompoundObjectState> added, Action staged = null, long now = 0, uint tube = 0)
         {
             var account = accounts[player];
             var records = new string[added.Count];
@@ -498,7 +515,24 @@ namespace RetubedCoop
             try
             {
                 if (player == session.LocalId) account.Save(account.Balance,records);
-                else account.SaveExtraction(records.Single(),staged);
+                else
+                {
+                    Orders.PrepareFirearm(account,added.Single(),records.Single(),now);
+                    try { account.SaveExtraction(records.Single(),staged); }
+                    catch (Exception e) when (tube != 0 && account.Stash.Count == before &&
+                        (e is IOException || e is UnauthorizedAccessException))
+                    {
+                        if (!heldTubes.ContainsKey(tube))
+                        {
+                            try { heldTubes.Add(tube,account.HoldTube(slot,records.Single())); }
+                            catch (Exception unavailable) when (HostExtraction.SaveError(unavailable))
+                            {
+                                Debug.LogWarning("[Tube] Recovery storage unavailable. Keep the host open.");
+                            }
+                        }
+                        throw;
+                    }
+                }
             }
             catch (Exception error) when (player == session.LocalId && account.Stash.Count == before && HostExtraction.SaveError(error))
             {

@@ -319,7 +319,7 @@ if ($trade.Count -ne 1) { throw 'Expected one related parked trade session for C
 $modes = foreach ($command in [regex]::Matches($trade[0].Action,'\./tests/CheckTradeRecovery\.ps1((?:\s+-[A-Za-z]+)*)')) {
     ($command.Groups[1].Value.Trim() -split '\s+' | Sort-Object) -join ' '
 }
-$expectedModes = '-CheckObjectives','-ArmsOrder -InterruptExtract','-PendingExtraction'
+$expectedModes = '-CheckObjectives','-ArmsOrder -InterruptExtract','-ArmsOrder -BeforeCredit -InterruptExtract','-PendingExtraction','-BlockedTube'
 if (@($modes).Count -ne $expectedModes.Count -or (Compare-Object $expectedModes $modes)) {
     throw 'Expected separate objective, interrupted Arms Procurement and pending extraction commands.'
 }

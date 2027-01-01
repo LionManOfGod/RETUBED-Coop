@@ -32,7 +32,7 @@ namespace RetubedCoop
             __state = (___extractedLoot.Count, new HashSet<int>());
             if (__0 == null) return;
             foreach (var item in __0)
-                if (item && (LevelRecycler.IsActivePreview(item.GetComponent<Interactable>()) || Handovers.Echo(item.GetComponent<Interactable>())) &&
+                if (item && !LevelRecycler.PreviewSeeds(item,__state.Previews) && (LevelRecycler.IsActivePreview(item.GetComponent<Interactable>()) || Handovers.Echo(item.GetComponent<Interactable>())) &&
                     item.TryGetComponent<SerializableObjectRoot>(out var root)) __state.Previews.Add(root.InstanceSeed);
         }
 
@@ -41,7 +41,9 @@ namespace RetubedCoop
             for (int i = __state.Count; active != null && i < ___extractedLoot.Count; i++)
             {
                 var record = ___extractedLoot[i];
-                if (record.Objects.Count == 0 || __state.Previews.Contains(record.Objects[0].InstanceSeed)) continue;
+                // Serialization may list a mounted part before its root. A shared
+                // preview belongs to the host's deposit even in that ordering.
+                if (record.Objects.Count == 0 || record.Objects.Any(part => __state.Previews.Contains(part.InstanceSeed))) continue;
                 own.Add(record, record);
                 active.sent.Enqueue(record);
                 Debug.Log($"[Tube] Kept {record.Objects[0].ItemDef.GetAsset()?.name} for this player's own save.");

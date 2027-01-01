@@ -33,8 +33,11 @@ $h = @(
     "[TradePark] PASS parked $pistol"
     "$info fresh process gapMs=29999 routes=1"
     $wait
+    '[GripDeadline] PASS signed return id=36 ms=750'
     "[HandReturn] PASS rebound $grip"
     "[TradePark] PASS returned $pistol"
+    '[Carry] Released 36 side=Right age=0 allowed=True right=0/0'
+    '[GripDeadline] PASS released once id=36 epoch=2'
     $live
 )
 $w = @(
@@ -81,6 +84,8 @@ function Assert-HandEvidence {
 $null = New-Item -ItemType Directory -Path $dir
 try {
     Assert-HandEvidence
+    Assert-HandEvidence -Server ($h -replace 'ms=750','ms=751') -Reject 'Missing or invalid signed grip'
+    Assert-HandEvidence -Server ($h + '[GripDeadline] PASS released once id=36 epoch=2') -Reject 'Missing or invalid signed grip'
     Assert-HandEvidence -Server ($h -replace '29999','3000')
     Assert-HandEvidence -Reader ($r -replace 'PairGuest','other/PairGuest') -Reject 'Unexpected shared-hand profile root'
     Assert-HandEvidence -Server ($h -replace 'PairHost','other/PairHost') -Reject 'Unexpected shared-hand profile root'
@@ -109,9 +114,9 @@ try {
         Assert-HandEvidence -Server ($h -cne $h[$i]) -Reject $escrow
         Assert-HandEvidence -Server ($h + $h[$i]) -Reject $escrow
     }
-    Assert-HandEvidence -Server ($h[0..5] + $h[7,6] + $h[8..18]) -Reject $escrow
-    Assert-HandEvidence -Server ($h[0..7] + $h[9,8] + $h[10..18]) -Reject $escrow
-    Assert-HandEvidence -Server ($h[0..8] + $h[10,9] + $h[11..18]) -Reject $escrow
+    Assert-HandEvidence -Server ($h[0..5] + $h[7,6] + $h[8..21]) -Reject $escrow
+    Assert-HandEvidence -Server ($h[0..7] + $h[9,8] + $h[10..21]) -Reject $escrow
+    Assert-HandEvidence -Server ($h[0..8] + $h[10,9] + $h[11..21]) -Reject $escrow
     Assert-HandEvidence -Server ($h -replace 'checkpoint count=1','checkpoint count=2') -Reject $escrow
     Assert-HandEvidence -Server ($h -replace 'parts=3','parts=2') -Reject $escrow
     Assert-HandEvidence -Server ($h -replace 'instance=-41','instance=771') -Reject $escrow
@@ -119,14 +124,16 @@ try {
     Assert-HandEvidence -Server ($h -replace 'Saved Right','Saved Left') -Reject $escrow
     Assert-HandEvidence -Writer ($w + $h[6]) -Reject $escrow
     Assert-HandEvidence -Reader ($r + $h[9]) -Reject $escrow
+    Assert-HandEvidence -Server ($h + $h[19]) -Reject $escrow
+    Assert-HandEvidence -Server ($h -cne $h[19]) -Reject $escrow
     $cleanup = 'Unexpected shared-hand cleanup'
     Assert-HandEvidence -Writer ($w + "Can't add component to object that is being destroyed.") -Reject $cleanup
     Assert-HandEvidence -Reader ($r + '  at Footlong.Throwable.GetFinalThrowVelocity (') -Reject $cleanup
     Assert-HandEvidence -Server ($h + '  at Footlong.VirtualJoint.ResetToLockedPose (') -Reject $cleanup
     Assert-HandEvidence -Server ($h + '  at Footlong.Content.VisualEffectDef.ReleasePrefab (') -Reject $cleanup
     $order = 'Invalid shared-hand event'
-    Assert-HandEvidence -Server ($h[0..13] + $h[15,14,16,17,18]) -Reject $order
-    Assert-HandEvidence -Server ($h[0..14] + $h[16,15,17,18]) -Reject $order
+    Assert-HandEvidence -Server ($h[0..13] + $h[15,14] + $h[16..21]) -Reject $order
+    Assert-HandEvidence -Server ($h[0..14] + $h[17,16,15] + $h[18..21]) -Reject $order
     Assert-HandEvidence -Server ($h + $wait) -Reject $order
     Assert-HandEvidence -Writer ($w -replace 'hand=Right','hand=Left') -Reject $order
     Assert-HandEvidence -Writer ($w -replace 'id=36','id=6') -Reject $order

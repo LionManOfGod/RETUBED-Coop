@@ -149,6 +149,7 @@ namespace RetubedCoop
             }
             else
             {
+                storage.CancelTube(id);
                 if (completed == id) completed = 0;
                 shared.ReturnToWorld(item,0,Side.None,0);
                 if (started != 0) returned = id;
@@ -168,7 +169,17 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Extraction no longer matches the purchased weapon.");
                 Action staged = tradedTrial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PENDING_EXTRACTION") == "1"
                     ? () => InterruptPurchase(id,true) : null;
-                if (!storage.TryExtractGuest(player,item,now,tradedTrial,staged)) return false;
+                Action installed = tradedTrial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_BEFORE_CREDIT") == "1"
+                    ? () => InterruptPurchase(id) : null;
+                if (!storage.TryExtractGuest(player,id,item,now,tradedTrial,staged,installed))
+                {
+                    if (tradedTrial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_BLOCKED_TUBE") == "1")
+                    {
+                        if (!storage.HeldTube(id)) throw new InvalidOperationException("No recoverable purchase.");
+                        InterruptPurchase(id,blocked:true);
+                    }
+                    return false;
+                }
                 if (tradedTrial) InterruptPurchase(id);
                 shared.ConsumeAssembly(item);
                 if (automaticTrial) Debug.Log($"[Tube] PASS exit committed stored guest item={id}.");
@@ -283,6 +294,19 @@ namespace RetubedCoop
         }
 
         private static Vector3 Position(TrackedPose p) => new Vector3(p.X, p.Y, p.Z);
+
+        internal bool PreviewSeeds(Storable stored, HashSet<int> seeds)
+        {
+            foreach (var entry in local)
+            {
+                if (entry.Item != stored) continue;
+                foreach (var part in entry.Spawned)
+                    if (part && part.TryGetComponent<SerializableObjectRoot>(out var root))
+                        seeds.Add(root.InstanceSeed);
+                return true;
+            }
+            return false;
+        }
 
         internal bool IsPreview(Interactable item)
         {

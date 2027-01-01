@@ -16,7 +16,11 @@ namespace RetubedCoop
         {
             if (session.LocalBalance != (guest ? 20 : 10) || session.StashCount != (guest ? 2 : 0) ||
                 session.Earned.Meat != 0 || session.Earned.Metal != 0 || session.Earned.Mustard != 0 ||
-                (session.EarnedXP != 50 && !(guest && session.EarnedXP == 25))) return false;
+                (session.EarnedXP != 50 && session.EarnedXP != 25)) return false;
+            // The host can travel before the timed tutorial pays either player.
+            // The offline audit also compares each ledger with its original bytes.
+            if (int.TryParse(Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TUTORIAL_RECIPIENTS"),out var recipients) &&
+                session.EarnedXP != (recipients >= (guest ? 2 : 1) ? 50 : 25)) return false;
             return !guest || (session.Visible[0] != 0 && session.Visible[1] != 0 &&
                 items[session.Visible[0]] == items.TrialItem("extref://footlong.base/MetalContainer_Small") &&
                 items[session.Visible[1]] == items.TrialItem("extref://footlong.base/M1911A1"));

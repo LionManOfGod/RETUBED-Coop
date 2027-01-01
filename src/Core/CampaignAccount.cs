@@ -52,13 +52,14 @@ namespace RetubedCoop
 
         public CampaignAccount(string directory, Guid profile) : this(directory,profile,false) { }
 
-        private CampaignAccount(string directory, Guid profile, bool backup)
+        private CampaignAccount(string directory, Guid profile, bool backup, string held = null)
         {
             if (profile == Guid.Empty) throw new ArgumentException(nameof(profile));
             this.profile = profile;
             Directory.CreateDirectory(directory);
             path = Path.Combine(directory, profile.ToString("N") + ".account");
-            if (backup) path += ".bak";
+            if (held != null) path = held;
+            else if (backup) path += ".bak";
             else RecoverDeposit();
             if (!File.Exists(path))
             {

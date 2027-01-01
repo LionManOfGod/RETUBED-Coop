@@ -328,8 +328,9 @@ try {
                     throw 'Invalid interrupted purchase signal.'
                 }
             }
-            $events = @($lines -cmatch '^\[Tube\] PASS (?:committed|interrupted) before acknowledgement ')
+            $events = @($lines -cmatch '^\[Tube\] PASS (?:committed|blocked|interrupted) before acknowledgement ')
             $pattern = if ($reader) { '^\[Tube\] PASS interrupted before acknowledgement id=[1-9]\d*$' }
+                elseif ($env:RETUBED_COOP_TRIAL_BLOCKED_TUBE -eq '1') { '^\[Tube\] PASS blocked before acknowledgement id=[1-9]\d* seed=-?[1-9]\d*$' }
                 else { '^\[Tube\] PASS committed before acknowledgement id=[1-9]\d* seed=-?[1-9]\d*$' }
             if ((!$reader -and !$gameExitCode) -or $events.Count -ne 1 -or $events[0] -cnotmatch $pattern) {
                 throw 'Missing expected host interruption or reader evidence.'
