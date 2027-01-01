@@ -157,6 +157,7 @@ namespace RetubedCoop
                     else PresencePlugin.Move(view.Root.transform,view.Pose,1-Mathf.Exp(-Time.unscaledDeltaTime*25));
                 }
                 foreach (uint id in expired) RemoveView(id);
+                ShowBeams();
                 return;
             }
             if (now < nextSend) return;
@@ -182,6 +183,7 @@ namespace RetubedCoop
                 session.PublishDrone(pair.Value.Id,pair.Value.Content,place[0]);
             }
             foreach (var unit in gone) sources.Remove(unit);
+            TellBeams();
         }
 
         private sealed class View : IDisposable
@@ -237,6 +239,7 @@ namespace RetubedCoop
         {
             if (active == this) active = null;
             if (guest) session.DroneReceived -= Receive;
+            StopBeams();
             foreach (var view in views.Values) view.Dispose();
             views.Clear();
             sources.Clear();

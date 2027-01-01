@@ -69,14 +69,14 @@ static partial class Program
         Check(member.Phase == Life.Down, "a spawner outside the Hub");
         squad.Home = true;
         home.Damage(home.Maximum);
-        for (long now = 500; now < 500 + Squad.BleedMs * 3; now += 500) squad.Tick(now);
+        for (long now = 500; now < 500 + 60000 * 3; now += 500) squad.Tick(now);
         Check(home.Phase == Life.Down && member.Phase == Life.Down && !squad.Wiped, "down for good in the Hub");
         long later = 900; // The connection's own clock.
         guest.Publish(Frame(2, (uint)later));
         guest.AskRespawn(later);
         Thread.Sleep(20);
         host.Pump(later);
-        squad.Tick(500 + Squad.BleedMs * 3);
+        squad.Tick(500 + 60000 * 3);
         Check(member.Phase == Life.Standing && member.State.Health == member.Maximum && home.Phase == Life.Down, "respawn in the Hub");
         Check(squad.Respawn(host.LocalId) && !squad.Respawn(host.LocalId), "respawn once");
         Console.WriteLine("PASS downed players respawn in the Hub");

@@ -23,17 +23,28 @@ namespace RetubedCoop
         private IEnumerator BestHostFails()
         {
             bool leader = ownTrial == "host";
+            if (leader) yield return PullHere();
             yield return Until(() => hop != null, "never moved", 90);
             float from = Time.realtimeSinceStartup;
             if (leader) yield return Until(() => session != null && !guest && hop == null && session.Tracks.Count == 1 && session.HasPage, "did not open the room again", 120);
             else yield return Until(() => guest && session?.HasPage == true && hop == null && session.Tracks.Count == 1, "did not get back into the room", 140);
             RaidPass($"is back in the room {Time.realtimeSinceStartup - from:F0} s after a move that failed");
-            yield return Rest(25);
-            RaidNeed(hop == null && session != null && session.Tracks.Count == 1 && guest != leader, "the room moved again");
-            RaidPass("stays there");
+            yield return Until(() => session?.Playing == true && session.Tracks.Count == 1 && player && player.Head, "the level never came", 150);
+            RaidNeed(guest != leader, "another PC runs it");
+            RaidPass($"is in the level anyway, headset {player.Head.position.y - player.transform.position.y:F2} m up");
             Tell("done");
             yield return Await(leader ? "guest" : "host", "done", 60);
             StartCoroutine(QuitAfterCleanup());
+        }
+
+        // The lever of a campaign, once the other PC is measured.
+        private IEnumerator PullHere()
+        {
+            yield return Until(() => session != null && !guest && session.PartyReady && BetterHost(clock.ElapsedMilliseconds, out _) != 0, "the other PC is never found better", 90);
+            yield return Rest(6);
+            RaidNeed(hop == null && session.MovingTo == 0 && !guest, "the room moved while everybody stood in the Hub");
+            campaign.PullServerTrial(4242);
+            RaidNeed(session.MovingTo != 0 && !campaign.Counting, "the lever did not move the room");
         }
 
         private IEnumerator BestHostLeader()
@@ -42,17 +53,13 @@ namespace RetubedCoop
             LevelExtras.Guns.Value = true;
             RunSquads.Others.Value = 37;
             yield return Until(() => player && player.Head, "has no player", 30);
-            var at = player.Head.position;
             RaidNeed(!guest, "is not the host");
-            yield return Until(() => hop != null, "never moved", 90);
+            yield return PullHere();
             float from = Time.realtimeSinceStartup;
-            yield return Until(() => guest && session?.HasPage == true && session.MayPull && hop == null && player && player.Head, "is not in the other PC's room as its leader", 60);
-            var moved = player.Head.position - at;
-            RaidNeed(new Vector2(moved.x, moved.z).magnitude < 1.5f, $"was moved {moved}");
-            RaidPass($"leads the room on the other PC after {Time.realtimeSinceStartup - from:F1} s, still in place, head {player.Head.position.y - player.transform.position.y:F2} m up. {HostText()}");
-            yield return Await("guest", "settings", 60);
-            campaign.PullServerTrial(4242);
-            yield return Until(() => session?.Playing == true && player && session.Tracks.Count == 1, "the level never came", 150);
+            yield return Until(() => guest && session?.CampaignSeed.HasValue == true, "the level does not start on the other PC", 60);
+            float moved = Time.realtimeSinceStartup - from;
+            yield return Until(() => session?.Playing == true && player && player.Head && session.Tracks.Count == 1, "the level never came", 150);
+            RaidPass($"went along: the level started {moved:F0} s after the lever, on the other PC, headset {player.Head.position.y - player.transform.position.y:F2} m up");
             RaidNeed(guest && session.MayPull, "does not lead in the level");
             yield return Until(() => enemies != null && session.Enemies.Count > 0, "sees no enemies", 60);
             RaidPass($"started a level on the other PC, sees {session.Enemies.Count} enemies, friendly fire {session.HostFriendlyFire}, gun rooms {LevelExtras.BetterGuns}");
@@ -72,20 +79,11 @@ namespace RetubedCoop
             RunSquads.Others.Value = 81;
             bool fire = friendlyFire.Value, guns = LevelExtras.Guns.Value, saves = Config.SaveOnConfigSet;
             yield return Until(() => hop != null, "never moved", 90);
-            yield return Until(() => ActingHost && session.LeaderHere && hop == null, "does not run the leader's room", 60);
-            RaidPass("runs the leader's room. " + HostText());
-            yield return Until(() => RunSquads.Others.Value == 37, "does not go by the leader's settings", 20);
-            RaidNeed(!friendlyFire.Value && LevelExtras.Guns.Value && !Config.SaveOnConfigSet, "took only some settings");
+            yield return Until(() => ActingHost && session.Playing && player && player.Head, "the level never came", 200);
+            RaidPass($"runs the level that the leader started, headset {player.Head.position.y - player.transform.position.y:F2} m up. " + HostText());
+            RaidNeed(RunSquads.Others.Value == 37 && !friendlyFire.Value && LevelExtras.Guns.Value && !Config.SaveOnConfigSet, "does not go by the leader's settings");
             RaidNeed(!System.IO.File.ReadAllText(Config.ConfigFilePath).Contains("Additional squads = 37"), "wrote the leader's settings to the own file");
-            // Its own lever does nothing.
-            CampaignTravel.Notice = null;
-            campaign.PullServerTrial(1);
-            yield return Rest(1);
-            RaidNeed(!campaign.Counting && CampaignTravel.Notice?.Contains("leads this room") == true, "the own lever works: " + CampaignTravel.Notice);
-            RaidPass("goes by the leader's settings and leaves the levers to the leader");
-            Tell("settings");
-            yield return Until(() => session?.Playing == true && player, "the level never came", 150);
-            RaidPass("runs the level that the leader started");
+            RaidPass("goes by the leader's settings");
             yield return Await("host", "in level", 120);
             yield return Rest(5);
             LeaveFromWrist();

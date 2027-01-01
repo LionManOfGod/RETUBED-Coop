@@ -21,6 +21,7 @@ namespace RetubedCoop
             internal GiftState State;
             internal bool Withdraw, Recalled;
             internal long Next;
+            internal int Sent;
         }
         private sealed class GiftIn
         {
@@ -105,6 +106,12 @@ namespace RetubedCoop
                 if (gift.State != GiftState.Sending || now < gift.Next || !routes.TryGetValue(gift.Owner, out var route)) continue;
                 gift.Next = now + 60;
                 if (gift.Withdraw) { SendGift(gift.Owner, route, entry.Key, GiftWithdraw, null, 0); continue; }
+                if (gift.Sent < gift.Received.Length)
+                {
+                    for (int n = 0; n < 12 && gift.Sent < gift.Received.Length; n++, gift.Sent++) SendGift(gift.Owner, route, entry.Key, (uint)gift.Sent, gift.Data, gift.Sent);
+                    gift.Next = now + (gift.Sent < gift.Received.Length ? 15 : 90);
+                    continue;
+                }
                 int sent = 0;
                 for (int i = 0; i < gift.Received.Length && sent < 12; i++)
                     if (!gift.Received[i]) { SendGift(gift.Owner, route, entry.Key, (uint)i, gift.Data, i); sent++; }

@@ -20,6 +20,8 @@ namespace RetubedCoop
         internal static bool TrialTerminal;
         internal static byte TrialLevers;
         internal static int Pulled, Filled, Dispensed, Charged;
+        // Guest: pulls that flashed and sounded here before the host answered, and how long the last answer took.
+        internal static int Guessed, GuessWait;
 
         private sealed class Asker
         {
@@ -47,6 +49,7 @@ namespace RetubedCoop
             internal string Text = "";
             internal long NextAsk, Again;
             internal byte[] Last;
+            internal long FillGuess, SpawnGuess;
         }
         private readonly Dictionary<TippyTerminal, Terminal> terminals = new Dictionary<TippyTerminal, Terminal>();
         internal TippyTerminal AnyTerminal => terminals.Keys.FirstOrDefault(t => t);
@@ -206,8 +209,12 @@ namespace RetubedCoop
             {
                 if (!track.Latest.Head.IsValid || !Within(machine, At(track.Latest.Head), 4)) continue;
                 if (!t.Guests.TryGetValue(id, out var asker)) t.Guests.Add(id, asker = new Asker());
-                if (now < asker.NextSend) continue;
+                // Levers of others that only move can wait. Metal, rounds and the screen cannot.
+                if (now < asker.NextSend - 70) continue;
                 var data = Tell(t, asker);
+                if (now < asker.NextSend && asker.Last != null && data.Length == asker.Last.Length &&
+                    data.AsSpan(HeaderSize + 8, 15).SequenceEqual(asker.Last.AsSpan(HeaderSize + 8, 15)) &&
+                    data.AsSpan(StateSize).SequenceEqual(asker.Last.AsSpan(StateSize))) continue;
                 if (asker.Last != null && now < asker.Again && data.AsSpan(HeaderSize + 8).SequenceEqual(asker.Last.AsSpan(HeaderSize + 8))) continue;
                 BitConverter.GetBytes(++t.Seq).CopyTo(data, HeaderSize + 4);
                 asker.Last = data;
@@ -303,6 +310,22 @@ namespace RetubedCoop
             Singleton<global::Audio>.I.PlaySound(fillSound(machine), sensorOf(machine).transform.position);
         }
 
+        private static void ShowSpawn(TippyTerminal machine)
+        {
+            spawnFlash(machine) = 1;
+            Singleton<global::Audio>.I.PlaySound(spawnSound(machine), machine.transform.position);
+        }
+
+        // The host's answer to a pull that flashed and sounded here already.
+        private static bool ShownBefore(ref long guess)
+        {
+            long waited = (long)(Time.unscaledTimeAsDouble * 1000) - guess;
+            bool mine = guess != 0 && waited < 1200;
+            guess = 0;
+            if (mine) GuessWait = (int)waited;
+            return mine;
+        }
+
         // Guest: only what is in this player's hands is filled here.
         private static bool InHand(VirtualRigidbody body)
         {
@@ -343,6 +366,12 @@ namespace RetubedCoop
                     if (t.Mirror)
                     {
                         levers = (byte)((fill ? FillLever : 0) | (spawn ? SpawnLever : 0));
+                        // The machine answers this player's pull at once. What comes out still comes from the host.
+                        if (t.Known && (t.Flags & Occupied) != 0 && metalLeft(machine) > 0)
+                        {
+                            if (fill && !fillWasDown(machine)) { ShowFill(machine); t.FillGuess = now; Guessed++; }
+                            if (spawn && !spawnWasDown(machine)) { ShowSpawn(machine); t.SpawnGuess = now; Guessed++; }
+                        }
                         fillWasDown(machine) = fill;
                         spawnWasDown(machine) = spawn;
                         if (t.Known && screen(machine).text != t.Text) screen(machine).text = t.Text;
@@ -364,7 +393,9 @@ namespace RetubedCoop
             byte spawnAt = (TrialLevers & SpawnLever) != 0 ? (byte)255 : Where(spawnLever(machine), t.SpawnMoved);
             bool changed = t.Last == null ? near : t.Last[HeaderSize + 12] != levers || t.Last[HeaderSize + 21] != fillAt || t.Last[HeaderSize + 22] != spawnAt ||
                 BitConverter.ToInt32(t.Last, HeaderSize + 13) != t.Knob || BitConverter.ToInt32(t.Last, HeaderSize + 17) != t.Spent;
-            if (now < t.NextAsk || !changed && (levers == 0 && fillAt == 0 && spawnAt == 0 || now < t.Again)) return;
+            // A pull or a turn goes out at once.
+            bool urgent = t.Last != null && (t.Last[HeaderSize + 12] != levers || BitConverter.ToInt32(t.Last, HeaderSize + 13) != t.Knob);
+            if (now < t.NextAsk && !urgent || !changed && (levers == 0 && fillAt == 0 && spawnAt == 0 || now < t.Again)) return;
             if (levers != 0 && levers != t.Levers) Pulled++;
             t.Levers = levers;
             var data = new byte[AskSize];
@@ -396,12 +427,8 @@ namespace RetubedCoop
             t.FillAt = data[HeaderSize + 23];
             t.SpawnAt = data[HeaderSize + 24];
             t.Text = Encoding.UTF8.GetString(data, StateSize, data.Length - StateSize);
-            if (t.Known && t.Fills != data[HeaderSize + 21]) ShowFill(t.Machine);
-            if (t.Known && t.Spawns != data[HeaderSize + 22])
-            {
-                spawnFlash(t.Machine) = 1;
-                Singleton<global::Audio>.I.PlaySound(spawnSound(t.Machine), t.Machine.transform.position);
-            }
+            if (t.Known && t.Fills != data[HeaderSize + 21] && !ShownBefore(ref t.FillGuess)) ShowFill(t.Machine);
+            if (t.Known && t.Spawns != data[HeaderSize + 22] && !ShownBefore(ref t.SpawnGuess)) ShowSpawn(t.Machine);
             t.Fills = data[HeaderSize + 21];
             t.Spawns = data[HeaderSize + 22];
             t.Known = true;

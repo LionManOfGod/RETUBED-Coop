@@ -14,7 +14,8 @@ using Math = System.Math;
 
 namespace RetubedCoop
 {
-    // The room moves to the PC that runs it best, while everybody is in the Hub. Whoever opened the room keeps leading
+    // A level runs on the PC that does it best. When the lever is pulled in the Hub, the room moves there first and the level
+    // starts on that PC, so nobody loads twice. Whoever opened the room keeps leading
     // it: their levers and their settings count. If the move fails, the leader's PC opens the room again.
     public sealed partial class PresencePlugin
     {
@@ -26,8 +27,12 @@ namespace RetubedCoop
         // Null: this player's own room, or no room. leads: the room is this player's, wherever it runs.
         private PoseSession.RoomCard? card;
         private bool leads, hopped, noHop;
-        private long moveBy, moveFrom, nextWeigh, leaderGone, nextSettings, roomGone;
-        private string weighed;
+        // The leader's lever, while the room moves for it. Mates: so many others go along.
+        private sealed class Kickoff { internal PoseSession.LeverPull Pull; internal int Mates; internal long Ready, Asked, Until; }
+        private Kickoff start;
+        private long movedHere;
+        private const int SettleMs = 2500, MatesMs = 12000;
+        private long moveBy, moveFrom, leaderGone, nextSettings, roomGone;
         private static bool changing;
         private static Harmony changingPatch;
 
@@ -58,6 +63,8 @@ namespace RetubedCoop
         {
             card = null;
             leads = hopped = noHop = gathered = false;
+            start = null;
+            movedHere = 0;
             takeover = null;
             plan = null;
             hop = null;
@@ -81,7 +88,7 @@ namespace RetubedCoop
             session.OwnPace = BestHostTrial ? ownTrial == "host" ? 3000u : 1000u : pace.IsCompleted ? pace.Result : 0;
             session.OwnFrame = BestHostTrial ? 14 : (uint)Mathf.RoundToInt(frameMs);
             session.OwnCalm = Calm(now);
-            session.OwnStays = !bestHost.Value;
+            session.OwnStays = !bestHost.Value && !BestHostTrial;
             session.OwnKnowsAll = session.Tracks.Keys.All(id => Friendship.Is(session, id));
             if (guest)
             {
@@ -92,13 +99,17 @@ namespace RetubedCoop
             }
             // The code changes when a group comes back from a raid with strangers.
             if (card is { Token: not 0 } led && (!internet || EpicNet.Hosting && EpicNet.Entry == EpicNet.Step.Ready)) card = CardNow(led.Token, led.Title);
-            session.Led = leads ? null : card;
+            // Keep sending the destination until the others have left this room.
+            session.Led = leads && session.MovingTo == 0 ? null : card;
             if (!ActingHost) { ReturnSettings(); return; }
             if (session.LeaderHere)
             {
                 leaderGone = 0;
                 TakeSettings(session.WordOf(session.LeaderId, SettingsWord));
+                if (campaign != null) campaign.AtOnce = movedHere != 0 && now - movedHere < 60000;
                 if (serverAsked is { } asked && (now > asked.Until || session.CampaignSeed.HasValue || campaign?.LaunchAsked(asked.Pull) == true)) serverAsked = null;
+                if (campaign != null) campaign.AtOnce = false;
+                if (session.CampaignSeed.HasValue) movedHere = 0;
                 if (campaign?.Counting != true) serverCount = 0; else if (serverCount == 0) serverCount = now;
                 return;
             }
@@ -132,29 +143,70 @@ namespace RetubedCoop
             return true;
         }
 
-        // Host, in the Hub: is somebody else's PC clearly better?
-        private void WeighHosts(long now)
+        // Host, in the Hub: everybody's PC and line are measured while there is time.
+        private void WeighHosts()
         {
-            bool fits = bestHost.Value && !serving && !hopped && !noHop && !matching && !matched && !soloMatch && !autoHost && home == null && session.Tracks.Count != 0 && !session.CampaignSeed.HasValue &&
+            session.Gauging = !serving && !hopped && !noHop && !matching && !matched && !soloMatch && !autoHost && home == null && session.Tracks.Count != 0 && !session.CampaignSeed.HasValue &&
                 privateRoom == null && !smoke && (internet ? EpicNet.Entry == EpicNet.Step.Ready && !EpicNet.Listed && EpicNet.Problem == "" : ownTrial == null || BestHostTrial) && discovery?.Locked == false;
-            session.Gauging = fits;
-            if (!fits || !session.OwnCalm || !session.PartyReady || now < nextWeigh) return;
-            nextWeigh = now + 500;
-            ulong best = session.BestHost(now, (id, gauge) => (gauge.Flags & 4) == 0 && (!internet || !EpicNet.FriendsOnly || session.Tracks.Keys.All(k => (session.GaugeOf(k)?.Flags & 2) == 2)), out string why);
-            if (why == "") return;
-            if (why != weighed) Debug.Log("[Best host] " + (best == 0 ? "The room stays here: " : "The room moves: ") + why);
-            weighed = why;
-            // Once for each visit to the Hub, whatever comes out.
+            if (campaign != null) campaign.Elsewhere ??= RunsElsewhere;
+        }
+
+        private ulong BetterHost(long now, out string why)
+        {
+            why = "";
+            if (!bestHost.Value && !BestHostTrial || !session.Gauging || !session.OwnCalm || !session.PartyReady) return 0;
+            return session.BestHost(now, (id, gauge) => (gauge.Flags & 4) == 0 && (!internet || !EpicNet.FriendsOnly || session.Tracks.Keys.All(k => (session.GaugeOf(k)?.Flags & 2) == 2)), out why);
+        }
+
+        // Host, as the lever is pulled: somebody else's PC is clearly better and runs this level.
+        private bool RunsElsewhere(PoseSession.LeverPull pull)
+        {
+            if (session == null || guest || hop != null || session.MovingTo != 0) return false;
+            long now = clock.ElapsedMilliseconds;
+            ulong best = BetterHost(now, out string why);
+            if (why != "") Debug.Log("[Best host] " + (best == 0 ? "The level runs here: " : "The level runs on another PC: ") + why);
+            if (best == 0) return false;
             hopped = true;
-            if (best == 0) return;
             if (!(card is { Token: not 0 } known)) { known = CardNow(BitConverter.ToUInt64(RoomExchange.Random(8), 0) | 1, PlayerName.Clean(OwnRoomName)); leads = true; }
             card = known;
+            start = new Kickoff { Pull = pull, Mates = session.Tracks.Count, Until = now + MoveMs };
             session.Led = known;
             session.MovingTo = best;
             moveFrom = now;
             moveBy = now + MoveTellMs;
-            message = $"{session.NameOf(best) ?? "Another player"}'s PC runs the room from now on. One moment...";
+            message = $"{session.NameOf(best) ?? "Another player"}'s PC runs the level. One moment...";
             SetChanging(true);
+            return true;
+        }
+
+        // The leader, once the room stands again: now the level starts, wherever the room is.
+        private void StartAfterMove(long now)
+        {
+            if (start == null) return;
+            if (now > start.Until || session != null && session.CampaignSeed.HasValue) { start = null; return; }
+            if (session == null || hop != null || session.MovingTo != 0) { start.Ready = 0; return; }
+            if (!InHub || !player || guest && (!session.HasPage || !session.MayPull)) return;
+            if (start.Ready == 0) start.Ready = now;
+            // The others come back one by one, and the new host has to hear the leader's settings.
+            long since = now - start.Ready;
+            if (since < SettleMs || session.Tracks.Count == 0 || session.Tracks.Count < start.Mates && since < MatesMs) return;
+            if (!guest)
+            {
+                if (campaign?.LaunchAfter(start.Pull) == true) { Debug.Log("[Best host] The level starts on this PC after all."); start = null; }
+                return;
+            }
+            if (session.LevelIn(now) > 0 || start.Asked != 0 && now - start.Asked < 15000) return;
+            start.Asked = now;
+            session.PullLever(start.Pull);
+            Debug.Log($"[Best host] The level starts on {session.NameOf(session.HostId) ?? "the other"}'s PC, {session.Tracks.Count} of {start.Mates} others are here.");
+        }
+
+        // While the room is on its way for a level. Everybody sees it.
+        private string MoveNote()
+        {
+            if (takeover != null || hop is { Meet: true }) return "";
+            if (session != null && session.MovingTo != 0) return session.MovingTo == session.LocalId ? "The level starts in a moment.\nYour PC runs it." : $"The level starts in a moment.\n{session.NameOf(session.MovingTo) ?? "Another player"}'s PC runs it.";
+            return start != null || hop != null && !hop.Back || movedHere != 0 && clock.ElapsedMilliseconds - movedHere < 20000 && session?.CampaignSeed.HasValue == false ? "The level starts in a moment." : "";
         }
 
         private void StartHop(bool host, bool back, string to)
@@ -187,6 +239,7 @@ namespace RetubedCoop
         // What the Hub's screen does next, as with a press on it.
         private int HopAction(long now, int action)
         {
+            StartAfterMove(now);
             if (takeover != null && hop == null && session != null) return TickTakeover(now, action);
             if (hop == null)
             {
@@ -203,7 +256,7 @@ namespace RetubedCoop
                     StartHop(here, false, here ? "" : session.NameOf(session.MovingTo) ?? "another player");
                     return -1;
                 }
-                if (session.MovingTo == 0) { WeighHosts(now); return action; }
+                if (session.MovingTo == 0) { WeighHosts(); return action; }
                 // Everybody else goes first. A level that somebody started meanwhile wins.
                 if (session.CampaignSeed.HasValue) { session.MovingTo = 0; SetChanging(false); return action; }
                 if (now < moveFrom + 700 || session.Tracks.Count != 0 && now < moveBy) return -1;
@@ -269,6 +322,7 @@ namespace RetubedCoop
         {
             Debug.Log($"[Best host] {how} It took {(clock.ElapsedMilliseconds - hop.Since) / 1000f:F1} s.");
             if (hop.Back) noHop = true;
+            else if (!guest && !hop.Meet && session?.LeaderHere == true) movedHere = clock.ElapsedMilliseconds;
             hop = null;
             hopped = true;
             groupCode = null;

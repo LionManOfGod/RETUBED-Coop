@@ -24,7 +24,7 @@ namespace RetubedCoop
         private readonly Dictionary<ulong, (bool Knows, bool Asking, long Next, int Tries)> players = new Dictionary<ulong, (bool, bool, long, int)>();
         private readonly List<GameObject> sirens = new List<GameObject>();
         private long time;
-        private uint stamp;
+        private uint stamp, slides = (uint)Environment.TickCount;
 
         // A word from the level before must not break a door in this one.
         private uint Stamp()
@@ -120,7 +120,7 @@ namespace RetubedCoop
 
         private void TellSlide(Leaves door, Wing wing, bool holding, float strain) => Tell(Say(Sliding, to =>
         {
-            to.Write((ushort)door.Index); to.Write((byte)wing.Number); to.Write(wing.Goal); to.Write(holding); to.Write(strain); to.Write(door.Manual);
+            to.Write((ushort)door.Index); to.Write((byte)wing.Number); to.Write(wing.Goal); to.Write(holding); to.Write(strain); to.Write(door.Manual); to.Write(++slides);
         }));
 
         private void TellFree(Leaves door, bool open) => Tell(Say(Free, to => { to.Write((ushort)door.Index); to.Write(open); }));
@@ -149,7 +149,7 @@ namespace RetubedCoop
             if (data.Length < 6 || data[0] != Word) return null;
             var doors = Active;
             if (doors == null || doors.session != from) return new[] { Later };
-            try { return doors.Hear(who, data) ? new[] { StationDesk.Ok } : new[] { Later }; }
+            try { return !doors.Hear(who, data) ? new[] { Later } : new[] { StationDesk.Ok }; }
             catch (Exception error) when (error is EndOfStreamException or InvalidDataException or IndexOutOfRangeException) { return new[] { StationDesk.No }; }
         }
 
@@ -179,7 +179,7 @@ namespace RetubedCoop
                             var gone = from.ReadBytes(from.ReadByte()).Select(b => (int)b).ToArray();
                             var wing = door.Wings.FirstOrDefault(x => x && x.Number == number);
                             if (!wing || DoorSmash.Is(door.Door)) continue;
-                            if ((flags & 2) != 0) { door.Manual = true; Place(wing, wing.Goal = Mathf.Clamp01(goal)); }
+                            if ((flags & 2) != 0) { ByHand(door); Place(wing, wing.Goal = Mathf.Clamp01(goal)); }
                             Fell(door, wing, gone, Vector3.zero, 0, false);
                         }
                         if ((flags & 1) != 0 && !door.NoButton && door.Button) DropButton(door, Vector3.up, false);
@@ -202,9 +202,17 @@ namespace RetubedCoop
                     bool holding = from.ReadBoolean();
                     float strain = from.ReadSingle();
                     bool manual = from.ReadBoolean();
+                    // A word that was lost is said again, and may come after a newer one. Older versions do not count theirs.
+                    if (from.BaseStream.Position + 4 <= from.BaseStream.Length)
+                    {
+                        uint count = from.ReadUInt32();
+                        if (wing.Slid.TryGetValue(who, out uint newest) && unchecked((int)(count - newest)) <= 0) return true;
+                        wing.Slid[who] = count;
+                    }
+                    wing.HeldTill = holding ? Time.time + 1 : 0;
                     if (!On || !(goal >= 0 && goal <= 1) || !door.Door || DoorSmash.Is(door.Door)) return true;
                     if (door.Door.IsLocked && !door.Passable) goal = Mathf.Min(goal, Gives);
-                    else if (manual && !Moves(door) && (door.Manual || Mathf.Abs(goal - wing.At) > .004f)) door.Manual = true;
+                    else if (manual && !Moves(door) && (door.Manual || Mathf.Abs(goal - wing.At) > .004f)) ByHand(door);
                     if (door.Manual && !held.Values.Any(h => h.Wing == wing)) wing.Goal = goal;
                     Pull(door, who, wing.Number, holding ? strain : 0);
                     return true;

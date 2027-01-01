@@ -143,6 +143,9 @@ namespace RetubedCoop
             }
             rage.From = shaft + Vector3.down * (open ? 10 : 0);
             rage.Via = shaft + Vector3.up * high;
+            // On the very edge he would slide off again.
+            safe = Inland(safe);
+            rage.Safe = safe;
             rage.To = safe;
             rage.Slams = false;
             rage.AimAt = -1;
@@ -154,6 +157,22 @@ namespace RetubedCoop
             Rises++;
             BotVoice.Hush(bot);
             Debug.Log($"[Bots] The Berserker comes back out of the abyss, {high:F1} m above the edge, open={open}.");
+        }
+
+        // The spot beside this one that is farthest from any edge, up to two and a half meters away.
+        private static Vector3 Inland(Vector3 at)
+        {
+            float Room(Vector3 spot) => NavMesh.FindClosestEdge(spot, out var rim, NavMesh.AllAreas) ? rim.distance : 0;
+            var best = at;
+            float most = Room(at);
+            for (int i = 0; i < 16 && most < 2; i++)
+            {
+                var spot = at + Quaternion.Euler(0, i % 8 * 45, 0) * Vector3.forward * (i < 8 ? 1.25f : 2.5f);
+                if (!(Floor(spot, .6f) is { } floor) || NavMesh.Raycast(at, floor, out _, NavMesh.AllAreas)) continue;
+                float room = Room(floor);
+                if (room > most) { most = room; best = floor; }
+            }
+            return best;
         }
 
         private void Climbs(Bot bot, float now)

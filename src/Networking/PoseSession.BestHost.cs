@@ -96,6 +96,14 @@ namespace RetubedCoop
         }
 
         // Host: who should run the game, or 0 to leave it. Every guest has to be measured and free to move.
+        // Host: how well this player's PC would run the room, as measured in the Hub. 0: not known.
+        internal float HeirScore(ulong id)
+        {
+            if (!(GaugeOf(id) is { Done: true } gauge)) return 0;
+            uint best = gauges.Values.Select(g => g.Pace).Where(p => p != 0).DefaultIfEmpty(0u).Min();
+            return (float)Math.Round(HostScore(gauge.Up, NeedKbps, gauge.Loss, gauge.Ping, gauge.Pace, best, gauge.Frame), 1);
+        }
+
         internal ulong BestHost(long now, Func<ulong, Gauge, bool> may, out string why)
         {
             why = "";

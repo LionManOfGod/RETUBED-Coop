@@ -18,20 +18,23 @@ namespace RetubedCoop
         private string shown;
         private float next;
         internal string Id { get; private set; }
+        // On a copy of a shirt that another PC has.
+        internal int? Seed;
 
         private void Start() => Look();
         private void Update() { if (Time.unscaledTime >= next) Look(); }
         private void Look()
         {
             next = Time.unscaledTime + 1.5f;
-            if (TryGetComponent<SerializableObjectRoot>(out var root)) Show(Clothes.BySeed(root.InstanceSeed));
+            if (Seed is { } seed) Show(Clothes.BySeed(seed));
+            else if (TryGetComponent<SerializableObjectRoot>(out var root)) Show(Clothes.BySeed(root.InstanceSeed));
         }
 
         internal void Show(string id)
         {
             Id = id;
             // An outfit that this player did not approve lies there as a blank shirt.
-            string wanted = id == null ? null : Clothes.MayShow(id) ? id : "";
+            string wanted = id == null ? Seed.HasValue ? "" : null : Clothes.MayShow(id) ? id : "";
             if (wanted == shown) return;
             var pile = GetComponentInChildren<MeshRenderer>(true);
             if (!pile) return;

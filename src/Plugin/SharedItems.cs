@@ -158,7 +158,10 @@ namespace RetubedCoop
             }
             public BoxDisplay Box;
             public readonly Stowed.View Shown = new Stowed.View();
-            public bool Following, Manual, Shaded;
+            public bool Following, Manual, Shaded, ReelDone, ReelAsked;
+            public Side Reel;
+            public float ReelAt;
+            public Vector3 ReelFrom;
             public long EaseUntil;
             public int Stack; // What it gathers with in one hand.
             public GrabPoint Handle;
@@ -827,6 +830,7 @@ namespace RetubedCoop
 
         public void Update(long now, bool scripted)
         {
+            UpdateShirts();
             if (guest)
             {
                 UpdateStockHold();
@@ -841,8 +845,9 @@ namespace RetubedCoop
                     }
                     else
                     {
-                        view.Following = !view.Shaded && FollowHand(view, now, scripted);
-                        if (!view.Following && !view.Shaded)
+                        bool reeling = Reeling(view, now);
+                        view.Following = !reeling && !view.Shaded && FollowHand(view, now, scripted);
+                        if (!reeling && !view.Following && !view.Shaded)
                         {
                             view.SlideGrip = null;
                             PresencePlugin.Move(view.Root, view.State.Pose, 1 - Mathf.Exp(-Time.unscaledDeltaTime * (now < view.EaseUntil ? 8 : 30)));

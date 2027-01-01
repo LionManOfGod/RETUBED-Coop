@@ -286,7 +286,9 @@ namespace RetubedCoop
                 var clothes = Object.Instantiate(GuideShirt.Worn);
                 body.body.WearWearable(clothes.GetComponent<SosigWearable>());
                 foreach (var skin in clothes.GetComponentsInChildren<SosigSkinner>(true))
-                    if (BotGear.IsShirt(skin)) skin.GetComponent<MeshRenderer>().sharedMaterial = BotGear.Shirt((int)Squad, number);
+                    if (!BotGear.IsShirt(skin)) continue;
+                    else if (temper.Fists) skin.GetComponent<MeshRenderer>().forceRenderingOff = true;
+                    else skin.GetComponent<MeshRenderer>().sharedMaterial = BotGear.Shirt((int)Squad, number);
             }
             LagLog.Step("squad: shirt");
             foreach (string piece in bot.Temper.Wears) { Dress(body.body, piece); LagLog.Step("squad: " + piece); }

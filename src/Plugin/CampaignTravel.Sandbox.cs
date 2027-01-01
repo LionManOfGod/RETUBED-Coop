@@ -23,7 +23,8 @@ namespace RetubedCoop
         internal bool LaunchRaid(PoseSession.RaidSquads squads, int? seed = null, bool atOnce = false)
         {
             if (client || PanelGrinding || network.CampaignSeed.HasValue || !network.PartyReady) return false;
-            if (!atOnce && !CountFirst(() => LaunchRaid(squads, seed), "The raid")) return true;
+            if (!atOnce && !CountFirst(() => LaunchRaid(squads, seed), "The raid", seed == null && squads is PoseSession.RaidSquads.Together or PoseSession.RaidSquads.Pairs or PoseSession.RaidSquads.Alone
+                ? new PoseSession.LeverPull(PoseSession.Lever.Raid, (uint)squads | (RaidMode.WithBots ? WithBots : 0)) : default)) return true;
             network.NextRaid = squads;
             goNow |= atOnce;
             try { Load(seed ?? BitConverter.ToInt32(Guid.NewGuid().ToByteArray(), 0), false, 0); }
@@ -35,7 +36,7 @@ namespace RetubedCoop
         }
 
         private static bool AllowPlace(SandboxPanel __instance, SceneDef ____currentSceneDef) => !Asked(____currentSceneDef) && AllowSandbox() && (active == null || !SandboxMaps().Contains(____currentSceneDef) ||
-            active.CountFirst(() => { if (__instance) __instance.GoToDestination(); }));
+            active.CountFirst(() => { if (__instance) __instance.GoToDestination(); }, "The level", active.PullOf(____currentSceneDef)));
 
         private static bool Asked(SceneDef place)
         {
@@ -103,7 +104,7 @@ namespace RetubedCoop
             Notice = null;
             int key = MapKey(selected);
             if (maps.Count(s => MapKey(s) == key) != 1) return false;
-            if (!CountFirst(() => { if (grinder) grinder.GrindPlayer(); })) return false;
+            if (!CountFirst(() => { if (grinder) grinder.GrindPlayer(); }, "The level", PullOf(selected))) return false;
             // The party leaves when the machine is done with the host. Until then this is still the Hub.
             var next = CapturePull(grinder);
             if (next == null) return false;

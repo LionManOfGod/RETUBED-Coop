@@ -7,9 +7,8 @@ namespace RetubedCoop
 
     public sealed class Squad
     {
-        public const int BleedMs = 60000;
-        // Whoever is being woken does not die in the middle of it. Every blow leaves at least this long for the next.
-        internal const int HelpMs = 10000;
+        // Older health packets require a positive value for Down. It no longer counts down.
+        public const int DownMarker = 60000;
         // In a raid only the own squad helps. Without one a fall is the end, as soon as the hands are empty.
         internal const int AloneMs = 3000;
         internal Func<ulong, ulong, bool> SameSide;
@@ -25,9 +24,8 @@ namespace RetubedCoop
             public float Health { get; internal set; }
             public Life Phase { get; internal set; }
             public bool Connected { get; internal set; }
-            internal long Deadline;
+            internal long DownAt = -1, AloneSince = -1;
             internal uint Woken;
-            internal bool Struck;
             internal TrackedPose[] Body;
             internal uint Revision;
             // Delayed interactions must not cross a fall or disconnect, even
@@ -48,8 +46,7 @@ namespace RetubedCoop
                 Phase = Life.Standing;
                 Health = nextStage ? Maximum * .3f : Math.Min(1f, Maximum);
                 Body = null;
-                Deadline = 0;
-                Struck = false;
+                DownAt = AloneSince = -1;
                 Woken = 0;
             }
 
@@ -222,8 +219,7 @@ namespace RetubedCoop
         internal bool Wake(ulong id, ulong by, float damage)
         {
             if (!(damage > 0) || StandingMember(by) == null || !members.TryGetValue(id, out var m) ||
-                !m.Connected || m.Phase != Life.Down || m.Deadline == 0 || SameSide?.Invoke(id, by) == false) return false;
-            m.Struck = true;
+                !m.Connected || m.Phase != Life.Down || m.DownAt < 0 || SameSide?.Invoke(id, by) == false) return false;
             m.Woken += (uint)(Math.Min(damage, HardestBlow) * 100);
             if (m.Woken < WakeFull) return false;
             m.Revive();
@@ -256,6 +252,7 @@ namespace RetubedCoop
         internal void Keep(ulong id, float health)
         {
             if (!members.TryGetValue(id, out var m) || m.Phase != Life.Standing) return;
+            if (health == 0) { m.Damage(m.Maximum); return; }
             m.Health = Math.Max(1, Math.Min(m.Maximum, health));
             m.State = new HealthSnapshot(++m.Revision, m.Health);
         }
@@ -309,16 +306,15 @@ namespace RetubedCoop
                 if (Wiped) m.Phase = Life.Wiped;
                 if (m.Phase == Life.Down)
                 {
-                    if (m.Deadline == 0) m.Deadline = now + BleedMs;
-                    if (Home && m.Deadline < now + BleedMs / 2) m.Deadline = now + BleedMs / 2;
-                    if (SameSide != null && m.Deadline > now + AloneMs && !Helped(entry.Key)) m.Deadline = now + AloneMs;
-                    if (m.Struck && m.Deadline < now + HelpMs) m.Deadline = now + HelpMs;
-                    m.Struck = false;
-                    if (now >= m.Deadline) m.Phase = Life.Out;
-                    else
+                    if (m.DownAt < 0) m.DownAt = now;
+                    // Only a raid squad with nobody standing is eliminated. Cancel if help returns.
+                    if (SameSide == null || awaitingPeers || Helped(entry.Key)) m.AloneSince = -1;
+                    else if (m.AloneSince < 0) m.AloneSince = now;
+                    else if (now - m.AloneSince >= AloneMs) m.Phase = Life.Out;
+                    if (m.Phase == Life.Down)
                     {
                         progress = Math.Min(m.Woken, WakeFull - 1);
-                        remaining = (uint)(m.Deadline - now);
+                        remaining = DownMarker;
                     }
                 }
                 if (m.Phase == Life.Wiped) m.Health = 0;

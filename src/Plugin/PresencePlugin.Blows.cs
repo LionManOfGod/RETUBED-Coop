@@ -62,7 +62,7 @@ namespace RetubedCoop
             if (raidTrial == "runs") RunSquads.On.Value = true;
             if (raidTrial == "exit" || raidTrial == "rescue") LevelExtras.Guns.Value = LevelExtras.Keepers.Value = true;
             BindMatchmaking();
-            bestHost = Config.Bind("Network", "Best PC runs the room", true, "In the Hub the room moves by itself to the PC with the best connection and speed. Whoever opened it keeps leading it. Off: rooms you open stay on your PC, and other players' rooms never move to it. Never for public rooms.");
+            bestHost = Config.Bind("Network", "Best PC runs the levels", true, "When you start a level with friends, the room first moves to the PC with the best connection and speed. Whoever opened it keeps leading it. Off: rooms you open stay on your PC, and other players' rooms never move to it. Never for public rooms.");
             nameTags = Config.Bind("Looks", "Name tags", true, "Shows the other players' names in green on their foreheads. The Co-op page of the wrist menu changes this too.");
             ownFigure = Config.Bind("Looks", "See your own body", false, "Shows your own body and clothes when you look down, without the head. The Co-op page of the wrist menu changes this too.");
             networkChoice = Config.Bind("Network", "Play over", Networks.Automatic, "Automatic tries the internet, then Tailscale, then LAN. The Network button on the multiplayer screen changes this too.");
@@ -89,7 +89,7 @@ namespace RetubedCoop
             OwnFigure.Start();
             // The old name was saved as off in everybody's settings.
             friendlyMelee = Config.Bind("Knockback", "Players hurt each other in melee", true, "The other players' punches, blades and blows with a gun hurt you.");
-            OptionsPage.Open(microphone, ("Remove echo and noise", ProximityVoice.Cleaning), ("Best PC runs the room", bestHost), ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Heavy punches on enemies", HeavyHands.On), ("Comfort vignette", comfort), ("Use outfit on gear", printGear), ("Auto approve custom outfits", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers), ("Doors can be shot down", LevelExtras.Doors));
+            OptionsPage.Open(microphone, ("Remove echo and noise", ProximityVoice.Cleaning), ("Best PC runs levels", bestHost), ("Melee hurts you", friendlyMelee), ("Knockback", knockback), ("Heavy punches on enemies", HeavyHands.On), ("Comfort vignette", comfort), ("Use outfit on gear", printGear), ("Auto approve custom outfits", customClothes), ("Name tags", nameTags), ("See your own body", ownFigure), ("Better guns at the exits", LevelExtras.Guns), ("Shopkeepers always in their levels", LevelExtras.Keepers), ("Doors can be shot down", LevelExtras.Doors));
             PlayerView.Tags = nameTags.Value;
             nameTags.SettingChanged += (sender, change) => PlayerView.Tags = nameTags.Value;
             Clothes.Auto = customClothes.Value;

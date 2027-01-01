@@ -35,13 +35,18 @@ namespace RetubedCoop
             session = network;
             guest = isGuest;
             current = this;
+            CampaignTravel.ShareKeepTaking();
             if (!quickClose)
             {
                 // Stays after the raid, since a level can still go after its room closed.
                 quickClose = true;
                 new Harmony("lionman.coop.raidclose").Patch(AccessTools.Method(typeof(Footlong.PROcclusion.PROccludable), "RoomsChanged"),
                     prefix: new HarmonyMethod(typeof(RaidMode), nameof(StillSeen)));
+                new Harmony("lionman.coop.raidclose").Patch(AccessTools.Method(AccessTools.Field(typeof(DoorSlidingPhysical), "panels").FieldType.GetElementType(), "IgnoreCollisions"),
+                    prefix: new HarmonyMethod(typeof(RaidMode), nameof(SlideFree)));
                 new Harmony("lionman.coop.raidclose").Patch(releaseFiles, prefix: new HarmonyMethod(typeof(RaidMode), nameof(ReleaseLater)));
+                new Harmony("lionman.coop.raidclose").Patch(AccessTools.Method(typeof(ContentLoadManager), "ReleaseSceneBundle"),
+                    prefix: new HarmonyMethod(typeof(RaidMode), nameof(SceneGoes)), finalizer: new HarmonyMethod(typeof(RaidMode), nameof(SceneGone)));
                 FLSceneManager.BeforeSceneExit += CloseLevel;
                 UnityEngine.SceneManagement.SceneManager.sceneUnloaded += scene => { if (scene.handle == closing) closing = -1; };
             }
@@ -73,6 +78,43 @@ namespace RetubedCoop
             if (current == this) current = null;
         }
 
+        // The game notes every wall around a door as a pair that may not touch. With all the pieces of a door that is a
+        // hundred thousand pairs, and physics looks through them for each shape that goes: half a second for one
+        // backpack, a minute and a half for a level. One rule for the door's whole body does the same.
+        private static readonly HashSet<(int, int)> paired = new HashSet<(int, int)>();
+        internal static int DoorPairs => paired.Count;
+        private static bool SlideFree(Rigidbody ___rigidbody, Vector3 ___slideOffset, Collider[] __0)
+        {
+            if (current == null || !___rigidbody) return true;
+            const int walls = 3;
+            ___rigidbody.excludeLayers |= 1 << walls;
+            var own = ___rigidbody.GetComponentsInChildren<Collider>(true).Where(c => !c.isTrigger).ToArray();
+            Bounds? all = null;
+            foreach (var shape in own)
+            {
+                var box = shape.bounds;
+                if (!shape.enabled || box.size == Vector3.zero) continue;
+                if (all is { } so) { so.Encapsulate(box); all = so; } else all = box;
+            }
+            if (!(all is { } path)) return false;
+            // Wherever it stands now, this is all the room it can slide through.
+            var slide = ___rigidbody.transform.parent.TransformVector(___slideOffset);
+            var there = new Bounds(path.center + slide, path.size);
+            var back = new Bounds(path.center - slide, path.size);
+            path.Encapsulate(there);
+            path.Encapsulate(back);
+            path.Expand(.1f);
+            foreach (var other in __0)
+            {
+                // Few things near a door are fixed and not a wall. Those still go one by one.
+                if (!other || other.gameObject.layer == walls || !other.bounds.Intersects(path)) continue;
+                var body = other.attachedRigidbody;
+                if (body && !body.isKinematic) continue;
+                foreach (var shape in own) if (shape != other && paired.Add((shape.GetInstanceID(), other.GetInstanceID()))) Physics.IgnoreCollision(shape, other);
+            }
+            return false;
+        }
+
         // Every room that goes makes everything in the level look for its rooms again.
         // In a raid that took minutes and in any other level seconds, for a level nobody will see again.
         private static bool quickClose;
@@ -86,7 +128,8 @@ namespace RetubedCoop
             // Every sliding door told physics to ignore all shapes around it. That list is
             // searched for each shape that goes, so the doors go first and take it along.
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            int count = 0;
+            int count = 0, pairs = paired.Count;
+            paired.Clear();
             var panels = AccessTools.Field(typeof(DoorSlidingPhysical), "panels");
             var body = AccessTools.Field(panels.FieldType.GetElementType(), "rigidbody");
             foreach (var door in UnityEngine.Object.FindObjectsByType<DoorSlidingPhysical>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -95,7 +138,7 @@ namespace RetubedCoop
                     if (!(body.GetValue(panel) is Rigidbody moving) || !moving) continue;
                     foreach (var shape in moving.GetComponentsInChildren<Collider>(true)) { UnityEngine.Object.DestroyImmediate(shape); count++; }
                 }
-            Debug.Log($"[Raid] Closed the level's doors in {clock.ElapsedMilliseconds} ms, {count} shapes.");
+            Debug.Log($"[Raid] Closed the level's doors in {clock.ElapsedMilliseconds} ms, {count} shapes, {pairs} pairs.");
         }
         private static readonly MethodInfo releaseFiles = AccessTools.Method(typeof(ContentLoadManager), "DecrementBundleRefCount");
         private static readonly Queue<object> unreleased = new Queue<object>();
@@ -104,19 +147,52 @@ namespace RetubedCoop
         // slowed down by everything still in it. They wait until the level is gone.
         private static bool ReleaseLater(object __0)
         {
-            if (closing == -1 || releasing) return true;
-            unreleased.Enqueue(__0);
-            return false;
+            if (releasing) return true;
+            if (closing != -1) { unreleased.Enqueue(__0); return false; }
+            return !Keep(__0);
+        }
+
+        // The game closes an item's files with the last one of its kind and reads them again for the next. Every look into a
+        // stash and every thing that changes hands paid for that. In a room the last ones used stay open until the next loading.
+        private const int MostKept = 80;
+        private static readonly LinkedList<object> kept = new LinkedList<object>();
+        private static readonly Dictionary<object, LinkedListNode<object>> keptAt = new Dictionary<object, LinkedListNode<object>>();
+        private static bool sceneGoes;
+        internal static int FilesKept => kept.Count;
+        private static void SceneGoes() => sceneGoes = true;
+        private static void SceneGone() => sceneGoes = false;
+        private static bool Keep(object file)
+        {
+            if (current == null || sceneGoes || FLSceneManager.IsLoadingNewScene) return false;
+            if (keptAt.TryGetValue(file, out var had))
+            {
+                // One hold is enough. This one goes the usual way.
+                kept.Remove(had);
+                kept.AddLast(had);
+                return false;
+            }
+            keptAt[file] = kept.AddLast(file);
+            if (kept.Count > MostKept) LetGo();
+            return true;
+        }
+        private static void LetGo()
+        {
+            var file = kept.First.Value;
+            kept.RemoveFirst();
+            keptAt.Remove(file);
+            unreleased.Enqueue(file);
         }
         internal static void ReleaseFiles()
         {
+            if (kept.Count != 0 && (current == null || FLSceneManager.IsLoadingNewScene)) while (kept.Count != 0) LetGo();
             if (unreleased.Count == 0 || closing != -1) return;
+            bool level = unreleased.Count > 1;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             releasing = true;
             try
             {
                 while (unreleased.Count > 0 && clock.ElapsedMilliseconds < 3) releaseFiles.Invoke(null, new[] { unreleased.Dequeue() });
-                if (unreleased.Count == 0) Debug.Log("[Raid] The old level's files are closed.");
+                if (unreleased.Count == 0 && level) Debug.Log("[Raid] The old level's files are closed.");
             }
             finally { releasing = false; }
         }

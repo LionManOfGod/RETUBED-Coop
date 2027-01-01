@@ -48,3 +48,26 @@ Two games: host killed in a raid; host quits from the menu in level 2. Three: sq
   host first. With fresh enemies and loot for them, and a loading screen.
 - Timer: the host waits a short while (15 s) at the exit. Is everybody out by then, the raid ends for all together
   as today, with no takeover.
+
+# Next: load only what has to be loaded (asked for on 2026-12-31, not built yet)
+
+Today a takeover loads two whole scenes: the Hub (`ReturnAfterFailedLoad(true)`, because a room can only form there) and
+then the same level again (`LaunchRaid(Kept)` / `LaunchKept`). The user wants only what is needed. The map stays loaded.
+
+1. **Stay in the level.** `TakeOver` closes the session without a scene change. Everybody is frozen and safe, and a note
+   says that the raid goes on in a moment. Clean up what a closing session normally leaves to the scene change: views of
+   players and enemies, shared items, doors, drones, readers, patches.
+2. **Form the room there.** `MeetAction` and `TickTakeover` need `InHub`, `HasPage` and the station. They need a way
+   without them. Keep the order of the heirs, the code and the waiting times.
+3. **Begin the stage in place.** `CampaignTravel.Wait` has to accept the `Facility` that is already there: no `Load`, no
+   `StartRun`. The fingerprint must leave out loot, which differs by now, and doors that are broken.
+4. **New host only.** Enemies: `AIManager.SpawnSosig` works in a loaded level (`RaidBots`, `RaidMode.Level`). Spawn each
+   enemy from the last picture of it, with its profile, place and team. Dead ones stay dead. Squads the same way.
+   `disableRepopulation` is set on guests and has to be lifted. Loot: make real items out of the last known loose ones.
+   Unopened boxes have only suppressed copies on a guest and are rolled again. Doors, cards, alarms: take the last known state.
+5. **Fallback.** If a step fails or takes longer than 20 s, do what happens today, with the loading screens.
+
+Smaller first step, if 3 and 4 turn out badly: skip only the Hub, which saves one of the two scenes.
+
+Tests: `take.sh`, `takeoverdead`, `levelhost`, `levellost`, each once in place and once through the fallback, and three players.
+Build it after 0.56.0 is published, as a version of its own.

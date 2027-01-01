@@ -37,11 +37,17 @@ namespace RetubedCoop
 
         private void AskCampaign(FacilityRun.Config config)
         {
+            var asked = PullOf(config);
+            if (asked.Kind != 0) network.PullLever(asked);
+        }
+
+        private PoseSession.LeverPull PullOf(FacilityRun.Config config)
+        {
             int index = Array.IndexOf(Campaigns(), config.GetCampaign());
-            if (index < 0) return;
+            if (index < 0) return default;
             var item = config.GetLoadout();
-            network.PullLever(new PoseSession.LeverPull(PoseSession.Lever.Campaign, (uint)index | (config.randomizeWeather ? RandomWeather : 0) |
-                (config.randomizeSeed ? 0 : FixedSeed), (uint)config.seed, item ? LoadoutId(item) : 0));
+            return new PoseSession.LeverPull(PoseSession.Lever.Campaign, (uint)index | (config.randomizeWeather ? RandomWeather : 0) |
+                (config.randomizeSeed ? 0 : FixedSeed), (uint)config.seed, item ? LoadoutId(item) : 0);
         }
 
         private void AskRange(SceneDef place)
@@ -61,6 +67,17 @@ namespace RetubedCoop
             counted = null;
             network.CountLevel(time, false);
             Debug.Log("[Server] Called off.");
+        }
+
+        private PoseSession.LeverPull PullOf(SceneDef place) => place && SandboxMaps().Contains(place) ? new PoseSession.LeverPull(PoseSession.Lever.Range, (uint)MapKey(place)) : default;
+
+        // The room came back to this PC. What the lever was for starts here after all.
+        internal bool LaunchAfter(PoseSession.LeverPull asked)
+        {
+            if (client || PanelGrinding || Counting || network.CampaignSeed.HasValue || !network.PartyReady) return false;
+            AtOnce = asking = true;
+            try { return Launch(asked); }
+            finally { AtOnce = asking = false; }
         }
 
         // Server: true when this pull needs no other try.

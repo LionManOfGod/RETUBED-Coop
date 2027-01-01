@@ -15,7 +15,7 @@ namespace RetubedCoop
     [BepInDependency(CampaignTravel.ShuffleId, BepInDependency.DependencyFlags.SoftDependency)]
     // The mod had this ID up to 0.3.2. Both hook the same game code.
     [BepInIncompatibility("org.retubed.coop")]
-    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.55.0")]
+    [BepInPlugin("lionmanofgod.coop", "Multiplayer by LionManOfGod", "0.56.0")]
     public sealed partial class PresencePlugin : BaseUnityPlugin
     {
         private readonly Stopwatch clock = new Stopwatch();
@@ -257,6 +257,9 @@ namespace RetubedCoop
                 VoiceBank.Open(smoke || ownTrial != null ? Path.Combine(expected, "Voices") : Path.Combine(Paths.ConfigPath, "RETUBED Co-op", "Voices"));
                 if (raidTrial == "bots") VoicesInTrial();
                 PatchBump();
+                if (ownTrial != null && raidTrial == "outfits" && RecompPaths.Redirected)
+                    bumping.Patch(HarmonyLib.AccessTools.Method(typeof(Store), "Start"),
+                        prefix: new HarmonyLib.HarmonyMethod(typeof(PresencePlugin), nameof(TrialStarterShop)));
                 if (smoke)
                 {
                     Application.runInBackground = true;
@@ -304,6 +307,7 @@ namespace RetubedCoop
         private void Connect(IPAddress local, IPEndPoint host, Guid id, bool depart)
         {
             guest = host != null;
+            if (!guest && ownTrial != null && raidTrial == "outfits" && RecompPaths.Redirected) HubNpc.ShopProjection.TrialKillSeller();
             if (shopTrial && (!depart || guest != shopReader || launchId != id || session != null || shopRestore != null))
                 throw new InvalidOperationException("Shop trial needs one fresh pair.");
             uint room = RoomFingerprint() ^ (depart ? 0x434F4F50u : 0u);
@@ -463,9 +467,9 @@ namespace RetubedCoop
             var address = session.LocalEndpoint.Address;
             var endpoint = session.HostEndpoint;
             waitingForRaid = guest && session.Raid;
-            bool meets = Meets;
+            bool meets = Meets, follows = guest && session.WentAhead;
             StopSession();
-            if (meets) { StartMeeting(); return; }
+            if (meets) { StartMeeting(follows); return; }
             if (LeaveMatch(successfulReturn)) { LeaveAfterRun(); return; }
             if (menuShops && !HubShopRuntime.DrainStopped())
             {
@@ -1175,7 +1179,7 @@ namespace RetubedCoop
                     RoomUpgrades.Update(now);
                     hubActors?.Update(now);
                     if (drones?.FireTrialActive == true && campaign.Doors.Verified) drones.PrepareFire(fire,targets,now);
-                    drones?.Update(now);
+                    if (drones != null) { drones.IdOf ??= enemies.IdOf; drones.Update(now); }
                     if (guest && combatTest && !captured)
                     {
                         var eye = Offset(Capture(player.Head));
@@ -1196,6 +1200,7 @@ namespace RetubedCoop
                         if (TickMeeting(now)) return;
                         if (TickRaid(now)) return;
                     }
+                    else if (session.Playing && !session.Sandbox && TickMeeting(now)) return;
                     if (!guest && session.Playing && squad.Wiped)
                     {
                         session.EndWipedRun(now);
@@ -1822,6 +1827,7 @@ namespace RetubedCoop
             CatchUp(now);
             ShowHolding();
             float native = state.Phase == Life.Standing ? state.Health : 1;
+            if (guest && state.Phase == Life.Standing && appliedPhase == Life.Standing) LostHealth(player.CurrentHealth, native);
             if (player.CurrentHealth != native) player.SetHealth(native);
             if (appliedRevision != state.Revision)
             {

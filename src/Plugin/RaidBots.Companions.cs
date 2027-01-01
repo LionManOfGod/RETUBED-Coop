@@ -107,7 +107,7 @@ namespace RetubedCoop
         // ---- Berserker
 
         // They last like the game's own boss in the Warehouses: more health than a guard's 100, half of every hit, and they
-        // bleed slowly. The Berserker has twice their health, and his armor on top.
+        // bleed slowly. The Berserker has twice their health and no armor on his body.
         private const float BossHealth = 150, BossResists = .5f, BossBleeds = .6f, Health = 300;
         private static void Endure(Bot bot, bool berserker)
         {
@@ -123,8 +123,6 @@ namespace RetubedCoop
         private static void Toughen(Bot bot)
         {
             var parts = Object.Instantiate(bot.Body.linkStats ? bot.Body.linkStats : SosigLinkStatsProfile.Default);
-            // Light, so that pistols count.
-            Plate(parts, true);
             bot.LinkStats = bot.Body.linkStats = parts;
             bot.Body.body.links[2].UpdateLinkMaterial();
             Upright(bot.Body);

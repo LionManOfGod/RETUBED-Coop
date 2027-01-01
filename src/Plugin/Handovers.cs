@@ -110,6 +110,7 @@ namespace RetubedCoop
             PosePacket.Write(data, HeaderSize + 4, epoch);
             data[HeaderSize + 8] = (byte)((byte)side | extra);
             receipts.Enqueue((Guid.NewGuid(), data));
+            if ((extra & Scoop) == 0) shared.Reel(item, side);
         }
 
         private void Swipe(int reader, Interactable card)
@@ -469,7 +470,9 @@ namespace RetubedCoop
                     var hand = side == Side.Left ? player.LeftInteractionHand : player.RightInteractionHand;
                     AvatarSource.PrepareDesktopHands(player);
                     if (!stow) shared.ReleaseStock(side);
-                    item = Read(data, far && !scoop ? null : stow ? PlaceOf(slot) : hand.transform.position, out _, out _, out _);
+                    float took = -1;
+                    var reeled = stow || scoop ? null : shared.EndReel(side, out took);
+                    item = Read(data, far && !scoop ? reeled : stow ? PlaceOf(slot) : hand.transform.position, out _, out _, out _);
                     if (item)
                     {
                         // Contents that are taken out and dropped have to come back too.
@@ -489,7 +492,7 @@ namespace RetubedCoop
                         if (!scoop && !stow) { if (side == Side.Left) leftGot = now; else rightGot = now; }
                         LastItem = item;
                         Sent++;
-                        Debug.Log($"[Hand] Received {item.name} in the {side} hand.");
+                        Debug.Log($"[Hand] Received {item.name} in the {side} hand{(took < 0 ? "" : $", {took * 1000:F0} ms after the grab")}.");
                     }
                 }
                 catch (Exception error)
@@ -649,7 +652,7 @@ namespace RetubedCoop
             // Without this player's yes only a grenade that is about to go off leaves, or what they handed over.
             if (Keeps(session.HostId) && !live && IsOwn(item.gameObject)) { entry.LooseSince = 0; return; }
             if (entry.LooseSince == 0) { entry.LooseSince = now; if (!live) return; }
-            if (!live && now - entry.LooseSince < 120 || !session.CanLend) return;
+            if (!live && now - entry.LooseSince < (AwayFromBody(item) ? 25 : 120) || !session.CanLend) return;
             var data = Write(item, taken ? Near : (byte)0, item.Rigidbody ? item.Rigidbody.linearVelocity : Vector3.zero);
             if (data != null) entry.Gift.ToByteArray().CopyTo(data, GiftAt);
             var id = Guid.NewGuid();
@@ -658,6 +661,13 @@ namespace RetubedCoop
             entry.Loan = id;
             entry.TakenAt = 0;
             entry.Sent = Everything(item);
+        }
+
+        // Out of reach of every pocket, holster and bag that this player wears, so nothing can still take it.
+        private bool AwayFromBody(Interactable item)
+        {
+            var gap = item.transform.position - player.Head.position;
+            return new Vector2(gap.x, gap.z).sqrMagnitude > .45f * .45f || item.Rigidbody && item.Rigidbody.linearVelocity.sqrMagnitude > 9;
         }
 
         // For trials: what keeps each thing with this guest.

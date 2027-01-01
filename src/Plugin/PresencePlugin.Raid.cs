@@ -58,7 +58,7 @@ namespace RetubedCoop
         private void LeaveRaid()
         {
             if (!raidBound) return;
-            raidBound = hostOut = hostExtracted = handing = false;
+            raidBound = hostOut = hostExtracted = handing = hostLeaves = false;
             hostOutAt = 0;
             session.RaiderLeft -= OnRaiderLeft;
             session.RaidHostile = null;
@@ -187,6 +187,7 @@ namespace RetubedCoop
                 if (level > 0) text = $"{(guest || campaign == null ? "The level" : campaign.CountedFor)} starts in {level}";
                 if (fire > 0) text += (text == "" ? "" : "\n") + $"Friendly fire turns {(session.FireNext ? "on" : "off")} in {fire}";
             }
+            if (text == "") text = MoveNote();
             ShowNote(ref countNote, text, .2f, "Co-op countdown");
         }
 
@@ -197,8 +198,8 @@ namespace RetubedCoop
             if (session.Raid && session.Playing && (guest || !session.Server))
             {
                 if (raidExit != 0 && grind.On) text = $"Leaving in {Mathf.CeilToInt(grind.Left)}\nYou keep what you wear and hold.";
-                else if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + (plan == null ? "\nThe raid ends when everyone else has left." :
-                    $"\nBack to the Hub in {Mathf.Max(0, (int)((hostOutAt + WaitAtExitMs - clock.ElapsedMilliseconds + 999) / 1000))}. Whoever is still inside plays on.");
+                else if (hostOut) text = (hostExtracted ? "You got out." : "You are dead.") + (hostLeaves ? "\nBack to the Hub in a moment." : "\nYour PC runs the raid until everyone else is out." +
+                    (plan == null ? "" : "\nTo go now, leave the room on your wrist menu. The others then have to load again."));
                 else if (session.ExitAlarm.State == 1) text = $"The last exit opens in {(session.ExitAlarm.Remaining + 999) / 1000}";
             }
             ShowNote(ref raidNote, text, .32f, "Co-op raid note");

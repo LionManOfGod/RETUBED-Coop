@@ -144,10 +144,12 @@ These came with versions 0.8.0 to 0.55.0. They still need checking on two headse
 
 - **Echo and noise removal** — The mod takes what your headset plays, and steady noise, out of your microphone. This happens on
   your PC, and nothing is kept. The setting "Remove echo and noise" turns it off.
-- **The best PC runs the room** — In the Hub the mod measures upload, delay and lost packets between the players in the room, and
-  how fast each PC is. The test data goes only between those players, for a few seconds. If another PC is clearly better, a friends
-  room, a code room or a LAN room moves there by itself. Whoever opened the room still leads it: their levers and room settings
-  count. If the move fails, the room opens on the leader's PC again. The setting "Best PC runs the room" turns this off.
+- **The best PC runs the levels** — In the Hub the mod measures upload, delay and lost packets between the players in the room, and
+  how fast each PC is. The test data goes only between those players, for a few seconds. If another PC is clearly better when you pull a
+  lever, a friends room, a code room or a LAN room first moves there, which takes about 10 seconds, and the level starts on that PC.
+  Nobody respawns or loads twice. Whoever opened the room still leads it: their levers and room settings count. If the move fails, the
+  level starts on the leader's PC. The setting "Best PC runs levels" turns this off. A level never moves while you play it, unless
+  the host leaves.
 - **Pointing** — The mod's menus work like the game's: point at them, a ray comes out, and the trigger selects.
 - **Co-op settings** — A second panel on the left of the Hub's multiplayer screen. The wrist menu does not have it.
   - *Friendly fire*: whether teammates can hurt each other. The host decides, and everybody sees a 10-second countdown first.
@@ -182,7 +184,7 @@ These came with versions 0.8.0 to 0.55.0. They still need checking on two headse
 - **Bodies** — Players bump into each other. A downed player sees their own body on the ground.
 - **Carrying and waking** — Grab a downed teammate as you would an enemy, with one hand or both, to drag, lift or throw them. Blunt hits wake
   them: a few swings with a hammer or a gun, or more with your fists. Blades do not help.
-  They have 60 seconds, and wake with 1 HP.
+  There is no revive time limit. They wake with 1 HP. If the whole squad goes down, the run ends.
 - **Dropping** — Going down makes you drop what is in your hands. An item strapped to a holster
   stays on the ground too, until you are back up.
 - **The guide** — Someone in a black shirt stands beside the Hub's machine, across from the
@@ -221,7 +223,7 @@ These came with versions 0.8.0 to 0.55.0. They still need checking on two headse
   saved, approved or hid. You can approve, hide or delete each one. **Get** saves a copy of another player's outfit and
   **Wear** puts it on. **Take off** brings your own pictures back. The wrist menu's **Co-op** tab has the same for each player.
 - **Blueprints** — A blueprint that anybody uploads goes into everybody's save. **Share my blueprints**
-  beside the upload button gives the others all the blueprints you have.
+  beside the upload button gives the others all the blueprints you have. Neither works in a raid.
 - **Wounds** — Hits leave damage marks on a teammate's body. A guest also sees them on the
   figure in their wrist menu. The marks fade as health comes back and are gone at full health.
 - **Sounds** — A guest hears enemies talk and get hit, impacts and the host's handling sounds. The
@@ -326,8 +328,9 @@ the players in your room.
 Pick **Raid** on the facility's own screen, next to Campaign, Free Play and Daily Run, choose a mode and pull the lever.
 One map joins parts of three facilities, with better loot deeper in. Players in other squads are enemies. Get out through any of three exits: a hidden one, one
 opened by the boss's card, or one that unlocks slowly behind a loud alarm. Each player leaves on their own.
-Whoever is out goes back to a Hub that all of you share, and the host leads it. When the host gets out or loses the connection, a player who is
-still inside takes over: after a loading screen everybody inside goes on at the same spot with their gear. Enemies and loot are new then.
+Whoever is out goes back to a Hub that all of you share, and the host leads it. A host who dies or gets out stays until everyone else is out, and the raid
+goes on without a break. Only if the host leaves the room or loses the connection, a player who is still inside takes over: after a loading
+screen everybody inside goes on at the same spot with their gear. Enemies and loot are new then.
 (This is for your own room, not for raids against strangers.)
 
 - **PvE** — Your room is one squad against bots. Without a room, the lever opens one.
@@ -352,17 +355,17 @@ still inside takes over: after a loading screen everybody inside goes on at the 
   Point a gun at one and he may jump aside. The Berserker does it now and then and never in a charge, and the Sniper stands still while his laser is on you.
   Every squad that is awake comes to look when it hears your shots, from up to 220 m, and less far for silenced guns. An alarm calls all of them, wherever they are. They see through the glass in a door but not through metal, and they never take a gun out of your hands, only out of holsters.
   Every enemy runs from a live grenade. All of them last like the Warehouse boss: 150 health, half damage from hits, and slow bleeding. A guard has 100.
-  The Berserker has 300 health, and his armor on top.
+  The Berserker has 300 health and no body armor, only his helmet and face shield.
   - *Timmies*: three or four in yellow shirts. They pull the trigger as fast as they can, with poor aim, and are easily scared. They get lost, and run to a friend when hurt, shooting wildly behind them.
   - *Wardens*: three. Slow, quiet, short aimed bursts. They guard a place, and hunt whoever they spot.
   - *Breakers*: three. Straight through the door together. They sprint toward gunfire. They shoot even when a guard is in the way, and hunt civilians.
   - *Magpies*: two. Nervous, and hard to pin down. They steal valuables and leave with them. Kill them and they drop it all.
-  - *Berserker*, with the Stalker: brass knuckles, helmet, face shield and a light vest. Looks for you on his own and comes when he, the Stalker or the Sniper sees you. Punches up to every 0.3 seconds, 20 damage a blow, and throws you back. When nothing is between you in a straight line he plants his feet for a moment and charges at 10 m/s, for 30 damage. He can hardly turn, so step aside. The next charge is at least 6 seconds away. When one of his friends dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, if there is a straight way through the air. He can hardly change his course, and whoever steps aside lets him fly into the wall. Where the air between you is open, he climbs and dives at you from above. That does 50 damage. He only stops at something solid. At a railing he goes over it. Out of a pit he comes back up spinning, 20 damage, and slams down, which only throws you far. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
+  - *Berserker*, with the Stalker: brass knuckles, helmet and face shield, no shirt and no body armor. Looks for you on his own and comes when he, the Stalker or the Sniper sees you. Punches up to every 0.3 seconds, 20 damage a blow, and throws you back. When nothing is between you in a straight line he plants his feet for a moment and charges at 10 m/s, for 30 damage. He can hardly turn, so step aside. The next charge is at least 6 seconds away. When one of his friends dies or he loses a third of his health, there is a 50% chance that he screams, waits a second and flies at you head first at 22 m/s, if there is a straight way through the air. He can hardly change his course, and whoever steps aside lets him fly into the wall. Where the air between you is open, he climbs and dives at you from above. That does 50 damage. He only stops at something solid. At a railing he goes over it. Out of a pit he comes back up spinning, 20 damage, and slams down, which only throws you far. Step aside at a wall and he runs into it, which dazes him for 2 seconds. Nothing dazes him longer than that.
   - *Sniper*, with the Stalker: an M24 from far away. A red laser warns about a second before each shot.
   - *Stalker*: Searches the rooms until it sees somebody, and then knows for 30 seconds where they are. It tells the other two only while it sees them. Follows whoever is alone or badly hurt, out of sight, sneaking at 5 m/s, strikes from behind, and runs the moment you look at it, as fast as a player can (6.75 m/s), shooting back as it goes.
     Its steps and the doors it opens make no sound.
-- **Doors** — Metal and glass break in triangles where you hit them, and the pieces stay on the floor. Pistol rounds stay in the metal, rifle rounds go through and lose some force. Armored and locked doors take far more.
-  Grab the handle at the edge of a wing, on either side, and slide it. It stays where you let go, so you can open it a crack and peek. Without its button a door only moves by hand.
+- **Doors** — Tinted glass breaks in triangles where you hit it. The metal on both sides takes damage together and falls in one piece. Breaking glass does no damage to the metal. Pistol rounds stay in the metal, rifle rounds go through and lose some force. Armored and locked doors take far more.
+  Grab the handle at the edge of a wing, on either side, and slide it. Hold it to peek or to let somebody through: when you let go it pushes back shut, but not onto somebody who stands in it. A door that was opened with its button stays open. Without its button a door only moves by hand.
   A door with a card or coin lock needs two players who pull at the same time, or enough bullets. Either way a siren goes off and every boss runs there. If two or fewer bosses are left, another squad comes.
   Faster than 6 m/s you crash through an ordinary door. In normal levels the host can switch all this on with *Doors can be shot down*.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.

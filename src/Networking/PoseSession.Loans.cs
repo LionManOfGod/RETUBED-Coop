@@ -34,6 +34,7 @@ namespace RetubedCoop
             internal LoanState State;
             internal uint Item;
             internal long Next, Heard;
+            internal int Sent;
             internal bool Back;
         }
         private sealed class LoanIn
@@ -150,6 +151,13 @@ namespace RetubedCoop
                     continue;
                 }
                 if (loan.State != LoanState.Sending) continue;
+                // The first time through there is nothing to wait for. Only what got lost goes again, and later.
+                if (loan.Sent < loan.Received.Length)
+                {
+                    for (int n = 0; n < 12 && loan.Sent < loan.Received.Length; n++, loan.Sent++) SendLoan(entry.Key, (uint)loan.Sent, loan.Data, loan.Sent);
+                    loan.Next = now + (loan.Sent < loan.Received.Length ? 15 : 120);
+                    continue;
+                }
                 int sent = 0;
                 for (int i = 0; i < loan.Received.Length && sent < 8; i++)
                     if (!loan.Received[i]) { SendLoan(entry.Key, (uint)i, loan.Data, i); sent++; }

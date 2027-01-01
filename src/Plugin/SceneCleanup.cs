@@ -33,6 +33,8 @@ namespace RetubedCoop
                     prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(CanRelease)));
                 hooks.Patch(AccessTools.Method(typeof(GrillWeather), "OnDestroy"),
                     prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(RemoveWeather)));
+                hooks.Patch(AccessTools.Method(typeof(MultiGrabInstance), "Dissolve"),
+                    transpiler: new HarmonyMethod(typeof(SceneCleanup), nameof(GuardStackRelease)));
                 hooks.Patch(AccessTools.Method(typeof(Throwable), "OnDestroy"),
                     prefix: new HarmonyMethod(typeof(SceneCleanup), nameof(BeforeDestroy)));
                 hooks.Patch(AccessTools.Method(typeof(VirtualRigidbody), "OnDestroy"),
@@ -162,6 +164,29 @@ namespace RetubedCoop
                 typeof(Sosig.DamageResistModifier),__instance,AccessTools.Method(typeof(GrillWeather),"ModifySosigDamage"));
             Debug.Log("[Cleanup] Detached grill weather after AI manager teardown.");
             return false;
+        }
+
+        // A stack can dissolve during the return to the Hub before BeforeSceneExit.
+        // Keep native detachment and cleanup even when a sibling has already lost its rigidbody.
+        private static IEnumerable<CodeInstruction> GuardStackRelease(IEnumerable<CodeInstruction> code)
+        {
+            var original = AccessTools.Method(typeof(Throwable), nameof(Throwable.Throw), new[] { typeof(Vector3), typeof(Vector3) });
+            var guarded = AccessTools.Method(typeof(SceneCleanup), nameof(ReleaseStackChild));
+            foreach (var instruction in code)
+            {
+                if (instruction.Calls(original))
+                {
+                    instruction.opcode = System.Reflection.Emit.OpCodes.Call;
+                    instruction.operand = guarded;
+                }
+                yield return instruction;
+            }
+        }
+
+        private static void ReleaseStackChild(Throwable child, Vector3 velocity, Vector3 spin)
+        {
+            if (child && child.interactable && child.Rigidbody) child.Throw(velocity, spin);
+            else Debug.Log("[Cleanup] Detached a stack child whose rigidbody had already gone.");
         }
 
         private static void BeforeDestroy(Throwable __instance)

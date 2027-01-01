@@ -80,8 +80,22 @@ namespace RetubedCoop
             }
 
             internal bool Host { get; }
+            internal static bool TrialDead = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_RAID") == "outfits";
 
             internal object Stamp { get; }
+            internal static void TrialKillSeller()
+            {
+                if (!TrialDead) return;
+                foreach (var shop in Object.FindObjectsByType<Store>(FindObjectsSortMode.None))
+                {
+                    var npc = Seller(shop);
+                    if (!npc || !npc.Alive) continue;
+                    npc.Sosig.body.Die(new Footlong.Damage.DamageSummary());
+                    TrialDead = npc.Alive;
+                    return;
+                }
+            }
+
             internal int Scene => scene;
 
             protected ShopProjection(PoseSession session,HubManager hub,bool host)
@@ -108,6 +122,12 @@ namespace RetubedCoop
                         tills.Count(t => t.type == StoreCheckOut.Type.Static) != 1 ||
                         tills.Count(t => t.type == StoreCheckOut.Type.Handheld) != 1)
                         throw new InvalidOperationException("Uninitialized or changed native shop " + key);
+                    // Somebody killed him before the room opened. The room did not open at all then.
+                    if (shop.gameObject.activeSelf && npc.isActiveAndEnabled && !npc.Alive)
+                    {
+                        npc.Spawn();
+                        Debug.Log($"[Hub] The seller of {shop.name} was dead and is back, alive={npc.Alive}.");
+                    }
                     var original = npc.Sosig;
                     if (shop.gameObject.activeSelf && (!original || !original.isActiveAndEnabled || !original.body ||
                         !npc.Alive || original.inGrinder || SuppressedActor(original)))

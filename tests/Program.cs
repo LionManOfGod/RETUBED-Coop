@@ -552,11 +552,11 @@ static partial class Program
         teammate.Heal(150);
         squad.Tick(3);
         Check(teammate.Phase == Life.Down && teammate.Health == 0, "heal cannot bypass revive");
-        squad.Tick(3 + Squad.BleedMs);
+        squad.Tick(3 + 60000);
         teammate.Heal(150);
-        Check(teammate.Phase == Life.Out && teammate.Health == 0, "heal cannot undo elimination");
+        Check(teammate.Phase == Life.Down && teammate.Health == 0, "still needs a revive after a minute");
         owner.Damage(60);
-        squad.Tick(4 + Squad.BleedMs);
+        squad.Tick(4 + 60000);
         owner.Heal(100);
         Check(owner.Phase == Life.Wiped && owner.Health == 0, "heal cannot undo squad wipe");
         Console.WriteLine("PASS healing recipient, health revision, maximum, disconnection and incapacitation");
@@ -634,7 +634,7 @@ static partial class Program
         Check(!squad.Wake(1,2,50) && !squad.Wake(2,2,50) && !squad.Wake(2,9,50),"only somebody standing wakes somebody down");
         Check(!squad.Wake(2,1,900),"one blow is never enough");
         Step(5500);
-        Check(guest.State.Progress == 2500 && guest.State.IsValid && guest.State.Remaining == Squad.BleedMs-5500,"blows count while the time runs on");
+        Check(guest.State.Progress == 2500 && guest.State.IsValid && guest.State.Remaining == Squad.DownMarker,"blows count without a countdown");
         Check(!squad.Wake(2,1,14.9f),"not quite");
         Step(5600);
         Check(guest.State.Progress == 3990 && guest.Phase == Life.Down,"blows add up");
@@ -647,10 +647,10 @@ static partial class Program
         Check(guest.State.Progress == 0,"a new fall starts from nothing");
         squad.Leave(2);
         squad.Tick(70999);
-        Check(guest.State.Remaining == 1, "disconnect keeps deadline");
+        Check(guest.State.Remaining == Squad.DownMarker, "disconnect preserves the downed state");
         Check(squad.Join(2, 150) == guest, "same stream preserves life");
         Step(71000);
-        Check(guest.Phase == Life.Out && !squad.Wiped, "bleed out with teammate");
+        Check(guest.Phase == Life.Down && !squad.Wiped, "still revivable on reconnect");
         host.Damage(100);
         squad.Tick(71050, awaitingPeers: true);
         Check(!squad.Wiped && host.Phase == Life.Down, "wait for first guest poses after load");
@@ -672,9 +672,9 @@ static partial class Program
         Check(travel.StandingMember(1) == null, "disconnected buyer cannot start checkout");
         Check(travel.Join(1,100).InteractionRevision != pendingScan, "reconnecting cancels the pending scan");
         Console.WriteLine("PASS checkout interruption across revival and reconnect, ordinary damage preserves scan");
-        eliminated.Damage(200);
+        eliminated.Retire();
         travel.Tick(100);
-        travel.Tick(100 + Squad.BleedMs);
+        travel.Tick(100 + 60000);
         injured.Damage(100);
         travel.Tick(60200);
         travel.AdvanceStage(0);
@@ -688,7 +688,7 @@ static partial class Program
         injured.Damage(100);
         travel.AdvanceStage(1);
         travel.Tick(70000);
-        Check(injured.State.Remaining == Squad.BleedMs, "fresh deadline and no repeated recovery");
+        Check(injured.State.Remaining == Squad.DownMarker, "still down and no repeated recovery");
         travel.Leave(1);
         eliminated.Damage(200);
         travel.AdvanceStage(2);
@@ -716,7 +716,7 @@ static partial class Program
         FourStep(200);
         Check(four.Holders(1,200).Select(h => h.By).SequenceEqual(new ulong[] {3,4}),"a downed helper lets go");
         Check(!four.Wake(1,2,20) && !four.Wake(1,3,20) && four.Wake(1,4,20),"blows from several people add up");
-        Console.WriteLine("PASS waking by blows, carrying, stale contact, bleed-out, reconnect and wipe");
+        Console.WriteLine("PASS waking by blows, carrying, stale contact, unlimited revive time, reconnect and wipe");
     }
 
     static void Pings()

@@ -136,9 +136,9 @@ namespace RetubedCoop
                     // Quiet, quick and patient. He hears and sees you first, but he cannot take much.
                     new Temper(8, 5, 9, 9, 8, 3, 6, 3, 6, .3f, .6f, .6f, 0)
                         { Vest = true, Guns = new[] { "Vz68Skorpion", "P90_USG", "SterlingMk5" }, Wears = new[] { "SosigHeadwear_OldGasMask3", BotGear.Vest, "SosigBackpack_RifleBagShort" }, Blade = "Kabartana" },
-                    // Loud, fast and hard to stop. The best helmet, face shield and vest there are. The vest takes the place of a shirt.
+                    // Loud, fast and hard to stop. The best helmet and face shield there are, the guide's trousers, and nothing on his chest.
                     new Temper(10, 10, 6, 9, 1, 10, 10, 1, 1, 1, 1, 0, 0)
-                        { Fists = true, Vest = true, Guns = new[] { "BrassKnuckles_Beat" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigHeadwear_FaceShield", BotGear.Vest, BotGear.Trousers, "SosigBackpack_WorkPack" } },
+                        { Fists = true, Guns = new[] { "BrassKnuckles_Beat" }, Wears = new[] { "SosigHeadwear_MediumHelmet", "SosigHeadwear_FaceShield", "SosigBackpack_WorkPack" } },
                     // Patient. Sees everything far away, and is helpless when somebody stands next to him.
                     new Temper(6, 3, 10, 7, 10, 3, 5, 1, 1, 3, 5, 0, 0)
                         { Scoped = true, Vest = true, Light = true, Guns = new[] { "M24A2" }, Wears = new[] { "SosigHeadwear_BaseballCap_Green", BotGear.Vest, BotGear.Trousers, "SosigBackpack_RifleBagLong" } },

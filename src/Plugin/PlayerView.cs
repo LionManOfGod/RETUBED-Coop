@@ -335,8 +335,7 @@ namespace RetubedCoop
             {
                 HeldSolid.Drop(ref solids[side]);
                 Remove(index);
-                if (!items.TryGetValue(id, out var item) || !item.HasProperty<ItemStorableDef>() ||
-                    item.HasProperty<ItemFirearmDef>()) return;
+                if (!items.TryGetValue(id, out var item) || item.HasProperty<ItemFirearmDef>()) return;
                 var part = parts[index] = new Part { Id = id, Asset = item.Prefab.GetHandle() };
                 part.Mount = Child(markers[side+1], item.name);
                 part.Visuals.Add(part.Mount.gameObject);

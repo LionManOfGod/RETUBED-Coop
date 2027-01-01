@@ -173,7 +173,7 @@ namespace RetubedCoop
             }
         }
 
-        private static void Crash(Vector3 at)
+        internal static void Crash(Vector3 at)
         {
             var audio = Singleton<global::Audio>.I;
             if (!audio) return;

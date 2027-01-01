@@ -119,6 +119,7 @@ namespace RetubedCoop
             if (id != session.LocalId) { if (viewsByPlayer.TryGetValue(id, out var view)) view.Wound(at, amount); }
             else
             {
+                ShowHurt();
                 ownBody?.Wound(at, amount);
                 OwnFigure.View?.Wound(at, amount, false);
                 // The host's own game has painted its figure itself.

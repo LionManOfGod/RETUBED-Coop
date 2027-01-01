@@ -45,10 +45,17 @@ namespace RetubedCoop
 
         public void BluntHit(BluntHitSummary hit)
         {
-            View?.Nudge(Link, -hit.normal * Mathf.Clamp(hit.strength * .004f, 0, .05f), transform.position - hit.position);
+            // By the speed of the blow. By its strength it was a centimeter, which looked as if nothing had happened.
+            float met = Mathf.Abs(Vector3.Dot(hit.normal, hit.relativeVelocity));
+            if (!Handovers.Echo(hit.collider)) View?.Nudge(Link, -hit.normal * Mathf.Clamp(met * .03f, .02f, HitGuess.FurthestBlow), transform.position - hit.position);
             ReportBlunt(Target, Link, hit);
         }
-        public void StartCut(MeleeBlade.Cut cut) => cuts.Start(cut, Target, Link);
+        public void StartCut(MeleeBlade.Cut cut)
+        {
+            var way = cut.blade.weapon.Rigidbody.linearVelocity;
+            if (!Handovers.Echo(cut.blade) && way.sqrMagnitude > .01f) View?.Nudge(Link, way.normalized * Mathf.Clamp(way.magnitude * .02f, .02f, .12f), way);
+            cuts.Start(cut, Target, Link);
+        }
         public void UpdateCut(MeleeBlade.Cut cut) => cuts.Update(cut, Target, Link, transform, Radius);
         public void EndCut(MeleeBlade.Cut cut) => cuts.End(cut, Target, Link);
 

@@ -30,6 +30,13 @@ namespace RetubedCoop
                 }).ToArray();
         }
 
+        // The levels before this one, for a run that goes on at another PC.
+        internal static object Finished(FacilityRun run) => new Snapshot { Version = 4, Stage = 65535, Completed = Scores(run), TotalScore = run.GetTotalScore() };
+        internal static void Refill(FacilityRun run, object finished)
+        {
+            if (finished is Snapshot { Completed: { Length: > 0 } } saved) RestoreScores(run, saved);
+        }
+
         private static FacilityRun.Level FindLevel(FacilityRun run,FacilityRun.StagePointer pointer)
         {
             if ((uint)pointer.biome < run.bakedCampaign.Length)
@@ -45,7 +52,7 @@ namespace RetubedCoop
         {
             if (saved.Version == 1) return;
             var history = saved.Completed;
-            if (history == null || history.Length == 0 || history.Length > saved.Stage)
+            if (history == null || history.Length == 0 || history.Length > run.bakedCampaign.Sum(b => b.levels.Length))
                 throw new InvalidDataException("Missing or excessive campaign scores.");
             var levels = new Dictionary<FacilityRun.Level,CompletedLevel>();
             foreach (var row in history)

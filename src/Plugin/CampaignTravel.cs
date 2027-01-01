@@ -116,6 +116,8 @@ namespace RetubedCoop
 
         private static void SkipReplacementLoadout(ref FacilitySpawnRoom.StartingEquipment __0)
         {
+            // Everybody still has what they carried.
+            if (active != null && active.FirstOfKept) __0 = null;
             if (active?.Rejoining != null)
             {
                 // The game hands out a kit on the first level only. Nobody starts without one.
@@ -139,10 +141,15 @@ namespace RetubedCoop
         internal bool Counting => counted != null;
         // What the countdown is for, so nobody mistakes the campaign for a raid.
         internal string CountedFor { get; private set; } = "The level";
-        private bool CountFirst(Action pull, string what = "The level")
+        // Host: true when another PC runs this level. The room goes there first, and the level starts there.
+        internal Func<PoseSession.LeverPull, bool> Elsewhere;
+        // Everybody has waited already.
+        internal bool AtOnce;
+        private bool CountFirst(Action pull, string what = "The level", PoseSession.LeverPull asked = default)
         {
-            if (goNow || smoke || network.Tracks.Count == 0) return true;
+            if (goNow || AtOnce || smoke || network.Tracks.Count == 0) return true;
             if (Counting) return false;
+            if (asked.Kind != 0 && !asking && Elsewhere?.Invoke(asked) == true) return false;
             counted = pull;
             CountedFor = what;
             network.CountLevel(time, true);
@@ -186,7 +193,7 @@ namespace RetubedCoop
                 __0.mode.ToString() != "extref://footlong.base/FacilityGameMode/FGM_Campaign") return false;
             if (c.client) { c.AskCampaign(__0); return false; }
             if (c.Held) return false;
-            return c.CountFirst(() => { if (__instance) __instance.GoToFacility(__0, __1); }, c.network.NextRaid != PoseSession.RaidSquads.Off ? "The raid" : "The campaign") && c.BeginPull(__instance,___Grinder,__0,__1);
+            return c.CountFirst(() => { if (__instance) __instance.GoToFacility(__0, __1); }, c.network.NextRaid != PoseSession.RaidSquads.Off ? "The raid" : "The campaign", c.PullOf(__0)) && c.BeginPull(__instance,___Grinder,__0,__1);
         }
 
         private static bool AllowInventory(ref IEnumerable<CompoundObjectState> __0)
@@ -568,6 +575,7 @@ namespace RetubedCoop
             if (c.client || c.network.CampaignSeed.HasValue) return;
             if (c.Transit.Requested) c.Transit.RestoreRun();
             else c.Transit.AbandonPrevious();
+            c.Kept?.Restore(Facility.Run);
             uint options = RouteOptions(Facility.Run);
             c.network.StartCampaign(Facility.Run.seed, c.time, options,c.Transit.Recovery,c.Transit.ResumeStage);
             Debug.Log("[Campaign] Host started through native campaign menu.");
@@ -919,6 +927,7 @@ namespace RetubedCoop
             else if (hoardingTrialRole == "release") Doors.ArmRelease(trappedForRelease,releaseEntrances,TrialHoardingFlag());
             FacilityWorld.AddTrialHardware();
             World = new FacilityWorld();
+            if (!guest && FirstOfKept && Visited != null) FacilityLoot.Empty(Visited);
             Loot = new FacilityLoot(Add);
             BindExit();
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");
@@ -998,6 +1007,7 @@ namespace RetubedCoop
                     throw new InvalidOperationException("Guest return destination changed.");
             }
             else if (Transit.ResumeStage > 0) Transit.RestoreRun();
+            else if (Kept != null && Kept.Seed == seed) Kept.Restore(Facility.Run);
             // The host's machine keeps what that player holds, wears and carries.
             // A guest is loaded without it, so this has to say the same.
             bool gear = OwnSaves.Active && mode.canBringEquipment && (Rejoining == null || Newcomer) && Transit.ResumeStage == 0;

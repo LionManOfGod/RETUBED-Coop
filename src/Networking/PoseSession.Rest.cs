@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
 
 namespace RetubedCoop
@@ -33,11 +34,17 @@ namespace RetubedCoop
         internal void StartCountdown(long now)
         {
             if (host != null || Rest != RestStep.Wait) return;
-            Rest = (Returning ? tracks.Count : party.Count) == 0 ? RestStep.Go : RestStep.Count;
+            Rest = (Returning ? tracks.Count : party.Count) == 0 && !Awaited(now) ? RestStep.Go : RestStep.Count;
             if (Rest == RestStep.Go) SeeWhoWent();
             countUntil = now + RestCountMs;
             nextRest = 0;
         }
+
+        // Host: the raid is over, and somebody who was in it to the end is still loading the scoreboard. Going on without them
+        // looked as if they were in a Hub already, and then everybody went looking for everybody.
+        private const int LoadsMs = 30000;
+        private long finalSince;
+        private bool Awaited(long now) => Raid && Returning && now - finalSince < LoadsMs && party.Keys.Any(id => finals.ContainsKey(id) && !tracks.ContainsKey(id));
 
         // Somebody from this raid is not at the last scoreboard: they are in a Hub already, and everybody else goes there.
         internal bool WentAhead { get; private set; }
@@ -75,7 +82,7 @@ namespace RetubedCoop
             if (!Resting)
             {
                 FinalCleanup();
-                restHeard = now;
+                restHeard = finalSince = now;
                 Resting = true;
             }
             returnDeadline = now + 30000;
@@ -114,6 +121,7 @@ namespace RetubedCoop
         private void TickRest(long now)
         {
             if (!CampaignSeed.HasValue || Playing || TravelFailed || Returning && !Resting && Rest != RestStep.Go) return;
+            if (Rest == RestStep.Count && host == null && countUntil - now < 1000 && Awaited(now)) countUntil = now + 1000;
             if (Rest == RestStep.Count && now >= countUntil && host == null) { Rest = RestStep.Go; nextRest = 0; SeeWhoWent(); }
             // The host says so until everybody has arrived, also from the loading screen.
             if (host == null && (StageNumber > 0 || Returning) && now >= nextRest)

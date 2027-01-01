@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.56.0, protocol 108.1 (2026-12-31)
+
+Desktop tests on v200609 with disposable profiles and a simulated headset height of 1.83 m. These checks do not cover actual headsets, separate PCs or internet latency.
+
+- Offline suite passed with 204 PASS lines, including revival after two simulated hours, reconnects, squad wipes and the raid blueprint option.
+- Doors on seed 5 passed with 126 wings. Shooting one glass triangle passed 393 J onward. The 9 mm and rifle tests measured 26 J and 597 J behind the metal. The frame fell whole at 8,000 J. Late updates, collision, handles, locks, alarms and debris passed.
+- Best host and failed switch passed. The faster PC started the level after nine seconds. After a failed move the two players recovered in 39 and 40 seconds.
+- Campaign host departure and connection loss both passed. The guest returned to the same position in level 2 and continued to level 3. A separate three-player run kept a teammate down for over 65 seconds, transferred them and revived them with 1 HP. The level still reloads. Early runs exposed a stack cleanup error during return to the Hub. The final three-player run passed in 324 seconds without the stack error. The game can also log a spawn-room equipment error when the trial leaves before equipment arrives.
+- Raid takeover and spectator tests passed. A host who is out can keep running the raid. Blueprint sharing, simultaneous voices, reopening a room with a dead seller, dropping and wearing outfits, and carrying a large item passed.
+- The two-player grip test passed, including magazine removal and insertion, both terminal levers and shared metal. The drone laser and hit feedback passed. The campaign fixture had no standalone alarm reader, so that interaction still needs a live check.
+
 ## 0.55.0, protocol 108.1 (2026-12-31)
 
 - `-Raid doors`, two desktop games, headset at 1.83 m: all passed. 126 wings break in pieces and have handles. A 9 mm round stays in the metal and four break a piece, a 5.56 round comes out with about 600 J. Both PCs miss the same pieces. A guest who heard nothing at first catches up. A door slid by hand stays ajar on both PCs, one player alone cannot pull a locked door open, two can, and the alarm calls the bosses. Both players ran through a door at 7 m/s, and at 5.5 m/s it held.

@@ -133,6 +133,64 @@ namespace RetubedCoop
             TellSlide(door, wing, false, 0);
         }
 
+        // From now on it stands where hands have slid it.
+        private static void ByHand(Leaves door)
+        {
+            if (door.Manual) return;
+            door.Rest = door.Door.IsNotOpen ? 0 : 1;
+            door.Manual = true;
+        }
+
+        internal static bool TrialStays;
+        // Something that cannot be pushed away, in the way of every wing.
+        internal GameObject[] TrialBlock(Leaves door) => door.Wings.Select(wing =>
+        {
+            var block = new GameObject("Trial block", typeof(BoxCollider), typeof(Rigidbody)) { layer = loose };
+            block.transform.position = wing.transform.parent.TransformPoint(wing.Start + wing.Slide * .5f) + wing.transform.parent.TransformVector(wing.Slide) * .35f + Vector3.up * .3f;
+            block.GetComponent<BoxCollider>().size = Vector3.one * .15f;
+            var body = block.GetComponent<Rigidbody>();
+            body.isKinematic = true;
+            debris.Add((body, false));
+            return block;
+        }).ToArray();
+
+        private const float PushSpeed = 1.1f, PushAfter = .35f;
+        private bool Holds(Wing wing) => Time.time < wing.HeldTill || held.Values.Any(h => h.Wing == wing);
+
+        // Host: a door that nobody holds pushes back, but not onto somebody who stands in it.
+        private void PushBack(Leaves door)
+        {
+            if (Time.time < door.NextPush || TrialStays) return;
+            door.NextPush = Time.time + .1f;
+            bool? blocked = null;
+            foreach (var wing in door.Wings)
+            {
+                if (!wing || wing.Fallen) continue;
+                if (Holds(wing)) { wing.LeftAt = Time.time; continue; }
+                // Somebody has shut it. It stays shut.
+                if (Time.time < wing.LeftAt + PushAfter || wing.At < .03f && door.Rest == 1) { if (wing.At < .03f && Time.time >= wing.LeftAt + PushAfter) wing.Goal = 0; continue; }
+                float goal = door.Rest == 0 && (blocked ??= InTheWay(door)) ? wing.At : door.Rest;
+                if (Mathf.Abs(goal - wing.Goal) < .002f) continue;
+                wing.Goal = goal;
+                TellSlide(door, wing, false, 0);
+            }
+        }
+
+        private bool InTheWay(Leaves door)
+        {
+            var through = DoorSmash.Through(door.Door);
+            bool In(Vector3 at)
+            {
+                var gap = at - door.Door.transform.position;
+                float deep = Vector3.Dot(gap, through);
+                return gap.y > -.5f && gap.y < 2.6f && Mathf.Abs(deep) < .45f && Vector3.ProjectOnPlane(gap - through * deep, Vector3.up).magnitude < 1.4f;
+            }
+            var player = Singleton<Player>.I;
+            if (player && player.Head && In(player.Head.position)) return true;
+            if (session != null) foreach (var track in session.Tracks.Values) { var head = track.Latest.Head; if (head.IsValid && In(new Vector3(head.X, head.Y, head.Z))) return true; }
+            return Singleton<AIManager>.I && Singleton<AIManager>.I.sosigs.Any(s => s && s.isActiveAndEnabled && !s.Dead && In(s.transform.position + Vector3.up));
+        }
+
         // Its own motor is at work, or starts with the next picture.
         private static bool Moves(Leaves door) => door.Door.Animating || door.Door.IsNotOpen == door.Door.IsOpen;
 
@@ -143,12 +201,13 @@ namespace RetubedCoop
             float most = locked && !door.Passable ? Gives : 1, at = Mathf.Clamp(wish, 0, most);
             if (!door.Manual && Mathf.Abs(at - wing.At) < .004f && (!locked || wish < Gives * 2)) return;
             if (Moves(door)) return;
-            if (!locked) door.Manual = true;
+            if (!locked) ByHand(door);
             wing.Goal = at;
+            wing.HeldTill = Mathf.Max(wing.HeldTill, Time.time + .2f);
             Place(wing, Mathf.MoveTowards(wing.At, at, Time.deltaTime * 3.5f));
             float strain = locked ? Mathf.Max(0, (wish - most) * wing.Slide.magnitude) : 0;
             Pull(door, by, wing.Number, strain);
-            if (told.TryGetValue(wing, out float last) && Time.unscaledTime < last + .1f) return;
+            if (told.TryGetValue(wing, out float last) && Time.unscaledTime < last + .05f) return;
             told[wing] = Time.unscaledTime;
             TellSlide(door, wing, true, strain);
         }
@@ -194,8 +253,12 @@ namespace RetubedCoop
                 door.Moved = moves;
                 if (door.Manual && !door.Passable && moves) { door.Manual = false; foreach (var wing in door.Wings) if (wing) wing.At = wing.Goal = door.Door.IsNotOpen ? 0 : 1; }
                 if (!door.Manual && !door.Passable) continue;
+                if (!guest && !door.Passable) PushBack(door);
                 foreach (var wing in door.Wings)
-                    if (wing && !held.Values.Any(h => h.Wing == wing) && Mathf.Abs(wing.At - wing.Goal) > .0005f) Place(wing, Mathf.MoveTowards(wing.At, wing.Goal, Time.deltaTime * 4));
+                    if (wing && !held.Values.Any(h => h.Wing == wing) && Mathf.Abs(wing.At - wing.Goal) > .0005f)
+                        // News comes twenty times a second. In between it glides, and does not stop and go.
+                        Place(wing, Time.time < wing.HeldTill ? Mathf.MoveTowards(Mathf.Lerp(wing.At, wing.Goal, 1 - Mathf.Exp(-20 * Time.deltaTime)), wing.Goal, Time.deltaTime * .1f)
+                            : Mathf.MoveTowards(wing.At, wing.Goal, Time.deltaTime * PushSpeed / Mathf.Max(.2f, wing.Slide.magnitude)));
                 if (!guest && !door.Passable) Weigh(door);
             }
             Crash();
@@ -207,9 +270,11 @@ namespace RetubedCoop
             float wide = door.Wings.Sum(w => w ? w.At * w.Slide.magnitude : 0), all = door.Wings.Sum(w => w ? w.Slide.magnitude : 0);
             bool open = door.Door.IsOpen, want = wide > Mathf.Min(Room, all * .6f) - (open ? .1f : 0);
             if (want != open && !door.Door.Animating) { door.Door.autoClose = false; Keep(door, () => door.Door.SetOpenInstantly(want)); }
-            if (held.Values.Any(h => h.Wing.Door == door.Door) || door.Wings.Any(w => !w || w.Goal is > .004f and < .97f || w.At is > .004f and < .97f)) return;
+            if (held.Values.Any(h => h.Wing.Door == door.Door) || door.Wings.Any(w => w && Time.time < w.HeldTill) || door.Wings.Any(w => !w || w.Goal is > .004f and < .97f || w.At is > .004f and < .97f)) return;
             // All the way open or shut: the game has it back, as long as its wings agree.
             if (door.Wings.Select(w => w.At > .5f).Distinct().Count() > 1) return;
+            // Opened by hand: it is on its way back.
+            if (want && door.Rest == 0) return;
             Keep(door, () => door.Door.SetOpenInstantly(want));
             foreach (var wing in door.Wings) Place(wing, wing.Goal = want ? 1 : 0);
             door.Manual = false;
@@ -249,15 +314,18 @@ namespace RetubedCoop
             {
                 if (seen && look.enabled && look.TryGetComponent<MeshFilter>(out var form) && form.sharedMesh)
                 {
-                    var piece = new GameObject("Co-op door button", typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider), typeof(Rigidbody)) { layer = loose };
+                    var piece = new GameObject("Co-op door button", typeof(BoxCollider), typeof(Rigidbody), typeof(Piece)) { layer = loose };
+                    var shown = new GameObject("Shape", typeof(MeshFilter), typeof(MeshRenderer));
+                    shown.transform.SetParent(piece.transform, false);
                     piece.transform.SetPositionAndRotation(look.transform.position, look.transform.rotation);
                     piece.transform.localScale = look.transform.lossyScale;
-                    piece.GetComponent<MeshFilter>().sharedMesh = form.sharedMesh;
-                    piece.GetComponent<MeshRenderer>().sharedMaterials = look.sharedMaterials;
+                    shown.GetComponent<MeshFilter>().sharedMesh = form.sharedMesh;
+                    shown.GetComponent<MeshRenderer>().sharedMaterials = look.sharedMaterials;
                     var box = piece.GetComponent<BoxCollider>();
                     box.center = form.sharedMesh.bounds.center; box.size = form.sharedMesh.bounds.size * .9f;
                     var body = piece.GetComponent<Rigidbody>();
                     body.mass = 1.5f;
+                    Litter(body);
                     body.linearVelocity = way.normalized * 2.5f + Vector3.up;
                     body.angularVelocity = UnityEngine.Random.insideUnitSphere * 6;
                     debris.Add((body, false));
@@ -374,13 +442,12 @@ namespace RetubedCoop
                 return;
             }
             if (guest) return;
-            // A lock holds a body, but not for ever.
+            // One impact against the lock, even when it spans both panels.
             foreach (var wing in door.Wings)
             {
                 if (!wing || wing.Fallen || !wing.Shape.Whole.Contains(wing.Local(at))) continue;
-                var middle = wing.Local(at);
-                for (int i = 0; i < wing.Gone.Length; i++)
-                    if (!wing.Gone[i] && (wing.Shape.Cuts[i].Middle - middle).magnitude < .4f) hits.Add((wing, wing.World(wing.Shape.Cuts[i]), 40 * pace.sqrMagnitude, pace));
+                HitFrame(door, wing, 40 * pace.sqrMagnitude, pace);
+                break;
             }
         }
     }

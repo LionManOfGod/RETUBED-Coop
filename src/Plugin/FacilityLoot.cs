@@ -49,6 +49,30 @@ namespace RetubedCoop
             }
         }
 
+        // Host: what lay where the players have been before. Key cards stay, or a door could stay shut for good.
+        internal static void Empty(System.Func<Vector3, bool> visited)
+        {
+            int points = 0, items = 0, cards = 0;
+            foreach (var point in Object.FindObjectsByType<LootPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (!visited(point.transform.position)) continue;
+                var planned = (IList)layout.GetValue(point);
+                bool any = false;
+                for (int i = planned.Count - 1; i >= 0; i--)
+                {
+                    if (loot.GetValue(planned[i], null) is not LootItem what) continue;
+                    if (what.ItemDef && what.ItemDef.name.StartsWith("SecCard", System.StringComparison.Ordinal)) { cards++; continue; }
+                    var root = (Transform)transform.GetValue(planned[i]);
+                    if (root) Object.DestroyImmediate(root.gameObject);
+                    planned.RemoveAt(i);
+                    items++;
+                    any = true;
+                }
+                if (any) points++;
+            }
+            Debug.Log($"[Loot] Players were here before: {items} things at {points} places are gone, {cards} key cards stay.");
+        }
+
         private readonly List<object> late = Missing();
         private long nextLate;
         internal int Late { get; private set; }

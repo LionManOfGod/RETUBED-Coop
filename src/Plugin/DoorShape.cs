@@ -205,7 +205,7 @@ namespace RetubedCoop
         // A few at a time: shapes that things bump into take the longest.
         internal void Cook(int count)
         {
-            for (; count > 0 && cooked < Cuts.Length; count--, cooked++) Solid(Cuts[cooked]);
+            for (; count > 0 && cooked < Cuts.Length; count--, cooked++) if (Cuts[cooked].Glass) Solid(Cuts[cooked]);
         }
 
         internal void Drop() { foreach (var cut in Cuts) if (cut.Solid) UnityEngine.Object.Destroy(cut.Solid); }
@@ -227,9 +227,8 @@ namespace RetubedCoop
         }
 
         // The look of some pieces together, for the metal's or the glass's own renderer.
-        internal Mesh Look(IEnumerable<int> pieces, Func<int, bool> there, bool glass, Matrix4x4? space = null)
+        internal Mesh Look(IEnumerable<int> pieces, Func<int, bool> there, bool glass)
         {
-            var to = space ?? (glass ? paneOut : frameOut);
             int subs = 1;
             var lists = new List<List<Vert>>();
             foreach (int i in pieces)
@@ -238,10 +237,28 @@ namespace RetubedCoop
                 if (cut.Glass != glass) continue;
                 subs = cut.Faces.Length;
                 while (lists.Count < subs) lists.Add(new List<Vert>());
+                bool Bare(int s) => cut.Sides[s].Any(n => !there(n));
                 for (int m = 0; m < subs; m++) lists[m].AddRange(cut.Faces[m]);
-                for (int s = 0; s < 3; s++) if (cut.Sides[s].Count == 0 ? there == null : cut.Sides[s].Any(n => there == null || !there(n))) lists[0].AddRange(cut.Edges[s]);
+                for (int s = 0; s < 3; s++) if (Bare(s)) lists[0].AddRange(cut.Edges[s]);
             }
             while (lists.Count < subs) lists.Add(new List<Vert>());
+            return Build(lists, glass ? paneOut : frameOut);
+        }
+
+        // Pieces that fly, with all their edges, in the space of the wing.
+        internal Mesh Look(IReadOnlyList<Cut> cuts)
+        {
+            var lists = cuts[0].Faces.Select(_ => new List<Vert>()).ToList();
+            foreach (var cut in cuts)
+            {
+                for (int m = 0; m < lists.Count; m++) lists[m].AddRange(cut.Faces[m]);
+                foreach (var edge in cut.Edges) lists[0].AddRange(edge);
+            }
+            return Build(lists, Out);
+        }
+
+        private static Mesh Build(List<List<Vert>> lists, Matrix4x4 to)
+        {
             int total = lists.Sum(l => l.Count);
             var at = new Vector3[total]; var normals = new Vector3[total]; var uv = new Vector2[total]; var uv2 = new Vector2[total]; var colors = new Color32[total];
             var mesh = new Mesh { name = "Co-op door", indexFormat = total > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };

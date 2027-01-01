@@ -68,7 +68,7 @@ namespace RetubedCoop
             {
                 var speed = motion.TryGetValue(id, out var moved) && now - moved.Time < 600 ? moved.Speed : Vector3.zero;
                 // Let the victim publish a grounded pose after a lethal fall.
-                if (speed.y < -3 && member.Phase == Life.Down && (member.Deadline == 0 || member.Deadline - now > Squad.BleedMs - 200)) return;
+                if (speed.y < -3 && member.Phase == Life.Down && (member.DownAt < 0 || now - member.DownAt < 200)) return;
                 if (speed.y < -3) speed = Vector3.zero;
                 body = new FallenBody(member.Pose.Head, player.CharacterController.Motor.StableGroundLayers, speed);
                 if (shoves.TryGetValue(id, out var shove) && now - shove.Time < 600)

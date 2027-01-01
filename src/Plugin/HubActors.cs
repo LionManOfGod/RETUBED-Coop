@@ -32,6 +32,10 @@ namespace RetubedCoop
         {
             internal Sosig Actor;
             internal readonly Rigidbody[] Bodies = new Rigidbody[EnemySnapshot.LinkCount];
+            // Smoothed twice, so that twenty places a second do not show as twenty small steps.
+            internal readonly Vector3[] Near = new Vector3[EnemySnapshot.LinkCount], At = new Vector3[EnemySnapshot.LinkCount];
+            internal readonly Quaternion[] NearTurn = new Quaternion[EnemySnapshot.LinkCount], Turn = new Quaternion[EnemySnapshot.LinkCount];
+            internal bool Placed;
         }
 
         internal HubActors(PoseSession session, EnemyReplication enemies, bool guest)
@@ -132,25 +136,68 @@ namespace RetubedCoop
                 if (entry != null) Free(entry);
                 driven[id] = entry = new Driven { Actor = actor };
             }
-            float blend = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 20);
+            float blend = 1 - Mathf.Exp(-Time.unscaledDeltaTime * 28);
             for (int i = 0; i < entry.Bodies.Length; i++)
             {
                 var body = entry.Bodies[i] = actor.body.links[i].rigidbody;
                 if (!body.isKinematic) body.isKinematic = true;
+                // Else the physics moves it back between its own steps, and everybody here twitched.
+                if (body.interpolation != RigidbodyInterpolation.None) body.interpolation = RigidbodyInterpolation.None;
                 var pose = track.Links[i];
                 var place = new Vector3(pose.X, pose.Y, pose.Z);
                 var turn = new Quaternion(pose.Qx, pose.Qy, pose.Qz, pose.Qw).normalized;
-                bool jump = (body.position - place).sqrMagnitude > 1;
                 var link = actor.body.links[i].transform;
-                link.SetPositionAndRotation(jump ? place : Vector3.Lerp(link.position, place, blend), jump ? turn : Quaternion.Slerp(link.rotation, turn, blend));
+                if (!entry.Placed) { entry.Near[i] = entry.At[i] = link.position; entry.NearTurn[i] = entry.Turn[i] = link.rotation; }
+                bool jump = (entry.At[i] - place).sqrMagnitude > 1;
+                entry.Near[i] = jump ? place : Vector3.Lerp(entry.Near[i], place, blend);
+                entry.NearTurn[i] = jump ? turn : Quaternion.Slerp(entry.NearTurn[i], turn, blend);
+                place = entry.At[i] = jump ? place : Vector3.Lerp(entry.At[i], entry.Near[i], blend);
+                turn = entry.Turn[i] = jump ? turn : Quaternion.Slerp(entry.Turn[i], entry.NearTurn[i], blend);
+                // With a hat or glasses on, the head and they hang on one body. That one moves, or they stay behind.
+                var whole = actor.body.links[i].virtualRigidbody ? actor.body.links[i].virtualRigidbody.parent : null;
+                if (whole && link.IsChildOf(whole.transform))
+                {
+                    var by = turn * Quaternion.Inverse(link.rotation);
+                    whole.transform.SetPositionAndRotation(place + by * (whole.transform.position - link.position), by * whole.transform.rotation);
+                }
+                else link.SetPositionAndRotation(place, turn);
             }
+            entry.Placed = true;
         }
 
         private static void Free(Driven entry)
         {
             // A character that is hidden for a shop has its own keeper.
             if (!entry.Actor || HubNpc.SuppressedActor(entry.Actor)) return;
-            foreach (var body in entry.Bodies) if (body && body.isKinematic) body.isKinematic = false;
+            foreach (var body in entry.Bodies)
+            {
+                if (!body) continue;
+                if (body.isKinematic) body.isKinematic = false;
+                body.interpolation = RigidbodyInterpolation.Interpolate;
+            }
+        }
+
+        internal static Transform[] TrialHeads() => active == null ? Array.Empty<Transform>() : active.driven.Values.Select(d => d.Actor.body.links[3].transform).ToArray();
+
+        // How far what somebody here wears is from where it belongs, in meters. Worn things sit right on their limb.
+        internal static (int Things, float Off, string What) TrialWorn()
+        {
+            int things = 0;
+            float off = 0;
+            string what = "";
+            if (active != null) foreach (var entry in active.driven.Values)
+                foreach (var item in entry.Actor.body.wearing)
+                {
+                    if (!item || item.hardAttaches == null) continue;
+                    foreach (var part in item.hardAttaches)
+                    {
+                        if (part == null || !part.attachObject) continue;
+                        things++;
+                        float away = (part.attachObject.transform.position - entry.Actor.body.links[(int)part.link].transform.position).magnitude;
+                        if (away > off) { off = away; what = item.name + " of " + entry.Actor.name; }
+                    }
+                }
+            return (things, off, what);
         }
 
         // The host's character takes the blow. This one only shows it.

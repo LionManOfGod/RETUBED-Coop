@@ -39,6 +39,7 @@ namespace RetubedCoop
             ((GameObject)acceptLight.GetValue(__instance)).SetActive(true);
             if (!owner.cards[i].Accepted) sound.Invoke(__instance, new object[] { true });
             owner.swiped[i] = true;
+            owner.QuietGrids(i);
             if (original.GetValue(__instance) is SecCard used && used) owner.Swiped?.Invoke(i, used.Interactable);
             return false;
         }

@@ -15,6 +15,9 @@ namespace RetubedCoop
         {
             public Door Door;
             public DoorControlButton[] Buttons;
+            // Guest: what its own press should bring, until the host says so.
+            public bool Ahead;
+            public long AheadTill;
         }
 
         private readonly Entry[] entries;
@@ -190,10 +193,20 @@ namespace RetubedCoop
                 if (entry.Door != __instance.door) continue;
                 if (!doors.guest) return doors.session.CanInteract(doors.session.LocalId);
                 int ordinal = Array.IndexOf(entry.Buttons, __instance);
-                if (ordinal >= 0 && doors.session.PressDoor(i, doors.now, ordinal)) ShowPress(__instance);
+                if (ordinal >= 0 && doors.session.PressDoor(i, doors.now, ordinal)) { ShowPress(__instance); doors.GoAhead(entry, __instance); }
                 return false;
             }
             return true;
+        }
+
+        // The door moves at once under the guest's own hand. The host still decides: without its yes the door goes back.
+        private void GoAhead(Entry entry, DoorControlButton button)
+        {
+            var door = entry.Door;
+            if (trial || door.IsLocked || DoorSmash.Is(door) || DoorPieces.Moved(door) || !button.handOnly) return;
+            entry.Ahead = button.action == ActionType.Open || button.action == ActionType.Toggle && door.IsNotOpen;
+            entry.AheadTill = now + 700;
+            door.SetOpen(entry.Ahead);
         }
 
         private static Vector3 Point(TrackedPose p) => new Vector3(p.X, p.Y, p.Z);
@@ -270,8 +283,17 @@ namespace RetubedCoop
                 if (door.CanLock && locked != door.IsLocked) door.SetLocked(locked);
                 Hush.Set(door, (value & 4) != 0);
                 if ((value & 8) != 0 && !DoorSmash.Is(door)) DoorSmash.Break(door, DoorSmash.Through(door) * ((value & 16) != 0 ? 1 : -1), !first);
-                door.SetOpen((value & 1) != 0);
+                bool open = (value & 1) != 0;
+                if (entries[i].AheadTill > now && !locked && open != entries[i].Ahead) continue;
+                entries[i].AheadTill = 0;
+                door.SetOpen(open);
             }
+        }
+
+        private bool Turned()
+        {
+            for (int i = 0; i < entries.Length; i++) if (entries[i].Door && entries[i].Door.IsNotOpen == ((flags[i] & 1) != 0)) return true;
+            return false;
         }
 
         public void Update(long time)
@@ -280,7 +302,8 @@ namespace RetubedCoop
             if (session == null) return;
             Pieces?.Tick(time);
             if (guest && confirmed != 0) CaptiveState();
-            if (!guest && now >= nextSend)
+            // A door that opens or shuts is news for now, not for the next turn.
+            if (!guest && (now >= nextSend || now >= nextSend - 70 && Turned()))
             {
                 nextSend = now + 100;
                 Hush.Tick();

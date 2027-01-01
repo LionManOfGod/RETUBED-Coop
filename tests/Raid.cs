@@ -52,9 +52,59 @@ static partial class Program
         foreach (var s in all) s.Dispose();
     }
 
+    // Everybody lost, and the host goes on while a guest still loads the last scoreboard.
+    static void LostRaid(bool comes)
+    {
+        const uint hub = 80 ^ 0x434F4F50u;
+        var key = Guid.NewGuid();
+        var bind = new IPEndPoint(IPAddress.Loopback, 0);
+        using var host = new PoseSession(key, hub, bind) { CampaignEnabled = true };
+        using var slow = new PoseSession(key, hub, bind, host.LocalEndpoint) { CampaignEnabled = true };
+        var all = new[] { host, slow };
+        long clock = 0;
+        uint step = 0;
+        void Turn(int count, params PoseSession[] stand)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                clock += 40;
+                step++;
+                foreach (var s in all) if (!s.Returning) s.Publish(Frame(step, (uint)clock));
+                foreach (var s in stand) { s.KeepResting(clock); if (s == host || s.HostRests) s.Publish(Frame(step, s.PacketTime(clock))); }
+                Thread.Sleep(2);
+                foreach (var s in all) s.Pump(clock);
+            }
+        }
+        Turn(8);
+        host.NextRaid = PoseSession.RaidSquads.Together;
+        host.StartCampaign(9, clock);
+        Turn(12);
+        foreach (var s in all) s.ConfirmLayout(5);
+        Turn(20);
+        Check(all.All(s => s.Playing && s.Raid), "the raid runs");
+        Check(host.EndRaid(clock, false), "everybody lost");
+        Turn(5, host);
+        Check(slow.Returning, "the guest hears that it is over");
+        host.StartCountdown(clock);
+        Turn(200, host);
+        Check(host.Rest == PoseSession.RestStep.Count, "the host waits for one who still loads");
+        if (comes) Turn(60, host, slow); else Turn(700, host);
+        Check(host.Rest == PoseSession.RestStep.Go && host.WentAhead == !comes, "and goes on " + (comes ? "together" : "without them after a while"));
+        if (comes) Check(slow.Rest == PoseSession.RestStep.Go && slow.HostRests && !slow.WentAhead && slow.ReturnSession == host.ReturnSession, "to the same Hub");
+    }
+
     // Squads, leaving alone, and what enemies are told.
     static void RaidTests()
     {
+        uint normal = PoseSession.RaidStage(1);
+        try
+        {
+            PoseSession.KeepTaking = () => true;
+            uint repeat = PoseSession.RaidStage(1);
+            Check(PoseSession.ValidStageValue(repeat) && PoseSession.LevelOptionsOf(repeat) == (PoseSession.LevelOptionsOf(normal) & ~16)
+                && repeat != normal, "the raid follows the leader's repeat blueprint option");
+        }
+        finally { PoseSession.KeepTaking = null; }
         for (int squad = 0; squad < 16; squad++)
             Check(PoseSession.ValidStageValue(PoseSession.RaidStage(squad)) == (squad >= 1 && squad <= 12), "raid words name a squad");
         for (int starts = 1; starts <= 12; starts++)
@@ -159,10 +209,14 @@ static partial class Program
         life.Tick(2000);
         life.Tick(8000);
         Check(fallen.Phase == Life.Down, "a squad has time to help");
+        life.Tick(3600000);
+        Check(fallen.Phase == Life.Down, "no raid bleed-out with a standing teammate");
         friend.Damage(200);
-        life.Tick(9000);
-        life.Tick(9000 + Squad.AloneMs);
+        life.Tick(3601000);
+        life.Tick(3601000 + Squad.AloneMs);
         Check(fallen.Phase == Life.Out && friend.Phase == Life.Out && !life.Wiped, "nobody left to help");
+        LostRaid(true);
+        LostRaid(false);
         Console.WriteLine("PASS raid squads, marks, leaving alone, dead bodies and the way back");
     }
 }

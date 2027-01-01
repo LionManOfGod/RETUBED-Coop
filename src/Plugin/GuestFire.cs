@@ -198,13 +198,17 @@ namespace RetubedCoop
             return false;
         }
 
+        // With the mod Any Caliber on this PC every gun fires everything, for guests too.
+        private static readonly bool anyCaliber = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("lukasdev.anycaliber");
+        private static bool Fits(ItemFirearmDef gun, ItemRoundDef round) => anyCaliber || Array.IndexOf(gun.RoundTypes, round.ParentType) >= 0;
+
         private void Spawn(ShotRequest shot)
         {
             if (!targets.TryGetValue(shot.Player, out var target) || !target.Active ||
                 !items.TryGetValue(shot.Weapon, out var weapon) || !items.TryGetValue(shot.Round, out var ammo) ||
                 !weapon.TryGetProperty<ItemFirearmDef>(out var firearm) ||
                 !ammo.TryGetProperty<ItemRoundDef>(out var round) || round.NumProjectiles != shot.Count ||
-                !round.ProjectileDef || !round.ParentType || Array.IndexOf(firearm.RoundTypes, round.ParentType) < 0)
+                !round.ProjectileDef || !round.ParentType || !Fits(firearm, round))
             {
                 if (HitGuess.Told) Debug.Log($"[Shot] refused: weapon {shot.Weapon}, round {shot.Round}, {shot.Count} projectiles");
                 return;

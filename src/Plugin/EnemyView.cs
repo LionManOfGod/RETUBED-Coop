@@ -130,7 +130,7 @@ namespace RetubedCoop
         internal void Nudge(byte link, Vector3 by, Vector3 inward)
         {
             if (Vector3.Dot(by, inward) < 0) by = -by;
-            guesses.Push(link, by);
+            guesses.Push(link, by, true);
         }
         private uint body;
 
@@ -188,7 +188,7 @@ namespace RetubedCoop
                 skin.AddComponent<MeshFilter>().sharedMesh = source.Mesh.GetMesh(false, false, false);
                 var visual = skin.AddComponent<MeshRenderer>();
                 visual.sharedMaterials = renderer.sharedMaterials;
-                if (wearable && BotNumber != 0 && BotGear.IsShirt(source)) { visual.sharedMaterial = BotGear.Shirt(BotKind, BotNumber); OwnShirt = true; }
+                if (wearable && BotNumber != 0 && BotGear.IsShirt(source)) { visual.sharedMaterial = BotGear.Shirt(BotKind, BotNumber); visual.forceRenderingOff = RaidBots.Heavy(BotKind, BotNumber); OwnShirt = true; }
                 skins.Add(visual);
                 meshes.Add(source.Mesh);
             }
@@ -454,8 +454,7 @@ namespace RetubedCoop
         public void Dispose()
         {
             wounds?.Dispose();
-            root.SetActive(false);
-            Object.Destroy(root);
+            if (root) { root.SetActive(false); Object.Destroy(root); }
             foreach (var limb in limbs) if (limb) Object.Destroy(limb.gameObject);
             Figure?.Dispose();
             Second?.Dispose();

@@ -74,6 +74,7 @@ namespace RetubedCoop
 
         private uint CaptureStageEligibility()
         {
+            if (Kept != null && FirstOfKept) return Kept.Rooms;
             bool resume = network.RecoveryStage > 0 && network.StageNumber == network.RecoveryStage &&
                 Transit?.ResumeStage == network.StageNumber;
             return resume

@@ -21,7 +21,14 @@ namespace RetubedCoop
         private TrackedPose trialHand;
         public PoseFrame Reach(PoseFrame frame)
         {
-            // A deposited item retires its grip until the player releases the controller.
+            // A desktop controller can be left on the floor when the simulated headset rises.
+            // Reach toward the stash before either withdrawal.
+            if (trial && guest && trialDrawn && (trialItem == 0 || hidden && !Verified) && frame.Head.IsValid)
+            {
+                var h = frame.Head;
+                var hand = new TrackedPose(h.X + .2f, h.Y - .25f, h.Z + .35f, 0, 0, 0, 1);
+                frame = new PoseFrame(frame.Sequence, frame.TimeMilliseconds, h, frame.LeftHand, hand);
+            }
             if (releaseTrialGrip)
             {
                 releaseTrialGrip = false;
@@ -276,6 +283,11 @@ namespace RetubedCoop
                 {
                     var items = shared.States().Where(s => s.Id != 0 && catalog[s.Content].name == (HandoffTrial.TravelTrial ? "M1911A1" : "MetalContainer_Small"))
                         .OrderBy(s => s.Id).ToArray();
+                    if (!trialLogged && now >= reportGripAt)
+                    {
+                        reportGripAt = now + 6000;
+                        Debug.Log($"[Stash] Waiting for both withdrawals. Items={items.Length} stash={session.StashCount} pending={session.Choosing} guest={guest}.");
+                    }
                     if (!trialLogged && items.Length == 2 && session.StashCount == prior)
                     {
                         trialItem = items[1].Id;
@@ -288,7 +300,12 @@ namespace RetubedCoop
                         hidden = true;
                         releaseTrialGrip = guest;
                         Debug.Log("[Stash] PASS private deposit");
-                        if (guest) session.Choose(prior, now);
+                        trialAt = now + 300;
+                    }
+                    if (guest && hidden && items.Length == 1 && session.StashCount == prior + 1 && now >= trialAt)
+                    {
+                        session.Choose(prior, now);
+                        trialAt = now + 1500;
                     }
                     if (guest && !hidden && session.StashCount == prior)
                         foreach (var item in items)

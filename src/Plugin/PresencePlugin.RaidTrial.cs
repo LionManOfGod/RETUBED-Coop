@@ -32,6 +32,8 @@ namespace RetubedCoop
             if (raidTrial == "trioraid") { UpdateTrioRaidTrial(now); return; }
             if (raidTrial == "againsthost") { UpdateAgainstRaidTrial(now); return; }
             if (raidTrial is "impact" or "doors") { UpdateImpactTrial(now); return; }
+            if (raidTrial == "outfits") { UpdateOutfitTrial(); return; }
+            if (LevelHostTrial) { UpdateLevelHostTrial(); return; }
             if (MeetingTrial) { UpdateMeetingTrial(); return; }
             if (BestHostTrial) { UpdateBestHostTrial(); return; }
             if (raidTrial is "homes" or "homeschute" or "homesgrind") { UpdateHomeTrial(); return; }

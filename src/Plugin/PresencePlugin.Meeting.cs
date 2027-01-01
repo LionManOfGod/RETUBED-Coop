@@ -16,11 +16,12 @@ namespace RetubedCoop
     // so they meet in one Hub, and whoever led the room leads it there too. A host who is out does not keep the others
     // waiting either: one of those still inside runs the raid from then on. The same happens when the host disappears.
     // Every PC can build the map from its seed. What the new host cannot know, enemies and loot, is rolled anew.
+    // In a level of the campaign it is the same, but nobody goes home early: only when the host quits or disappears one of
+    // the others runs the level from then on, and leads the room.
     public sealed partial class PresencePlugin
     {
         private const int MeetWord = 7;
-        // So long a host who is out waits for the others, so that a squad that leaves together stays together.
-        private const int WaitAtExitMs = 15000, HandMs = 2500, GatherMs = 25000;
+        private const int HandMs = 2500, GatherMs = 25000;
 
         // What the host tells everybody during a raid.
         private sealed class RaidPlan
@@ -30,9 +31,11 @@ namespace RetubedCoop
             internal string Title = "";
             internal int Round, Seed, Starts;
             internal bool Bots, Go;
+            // Outside a raid Starts is the number of players who go on, and the rest is what each of them knows.
+            internal bool Raid = true;
             internal List<ulong> Heirs = new List<ulong>();
 
-            internal byte[] Data() => Encoding.UTF8.GetBytes(string.Join("\n", "P", Token.ToString("X"), Leader.ToString("X"), Kind, Rooms, Round, Seed, Starts, Bots ? 1 : 0, Go ? 1 : 0,
+            internal byte[] Data() => Encoding.UTF8.GetBytes(string.Join("\n", Raid ? "P" : "L", Token.ToString("X"), Leader.ToString("X"), Kind, Rooms, Round, Seed, Starts, Bots ? 1 : 0, Go ? 1 : 0,
                 string.Join(",", Heirs.Select(h => h.ToString("X"))), Title));
 
             internal static RaidPlan Read(byte[] data)
@@ -40,10 +43,10 @@ namespace RetubedCoop
                 var p = Encoding.UTF8.GetString(data).Split(new[] { '\n' }, 12);
                 try
                 {
-                    if (p.Length != 12 || p[0] != "P") return null;
+                    if (p.Length != 12 || p[0] != "P" && p[0] != "L") return null;
                     return new RaidPlan
                     {
-                        Token = ulong.Parse(p[1], NumberStyles.HexNumber), Leader = ulong.Parse(p[2], NumberStyles.HexNumber), Kind = uint.Parse(p[3]), Rooms = uint.Parse(p[4]) & PoseSession.RoomEligibilityMask,
+                        Raid = p[0] == "P", Token = ulong.Parse(p[1], NumberStyles.HexNumber), Leader = ulong.Parse(p[2], NumberStyles.HexNumber), Kind = uint.Parse(p[3]), Rooms = uint.Parse(p[4]) & PoseSession.RoomEligibilityMask,
                         Round = Mathf.Clamp(int.Parse(p[5]), 0, 1000), Seed = int.Parse(p[6]), Starts = Mathf.Clamp(int.Parse(p[7]), 1, PoseSession.MaxSquads), Bots = p[8] == "1", Go = p[9] == "1",
                         Heirs = p[10].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Take(PoseSession.MaxPeers + 1).Select(h => ulong.Parse(h, NumberStyles.HexNumber)).ToList(), Title = PlayerName.Clean(p[11])
                     };
@@ -71,20 +74,46 @@ namespace RetubedCoop
             internal float Health, Yaw;
             internal Vector3 Feet;
             internal bool Launched;
+            // Outside a raid: the level that goes on.
+            internal CampaignTravel.KeptLevel Level;
             internal long Since;
             internal Dictionary<ulong, (int Squad, float Health, Vector3 Feet)> Others = new Dictionary<ulong, (int, float, Vector3)>();
         }
 
         private RaidPlan plan;
         private Takeover takeover;
-        private bool gathered, handing;
+        // hostLeaves: the host is out of the raid and asked to go before the others.
+        private bool gathered, handing, hostLeaves;
         private long hostOutAt, nextPlan;
 
-        private bool Plans => session.Raid && !session.Server && privateRoom == null && home == null && !matched && !matching && !soloMatch && !smoke;
+        private bool Plans => !session.Sandbox && !session.Server && privateRoom == null && home == null && !matched && !matching && !soloMatch && !smoke;
 
-        // Everybody, every frame of a raid. True: this player goes on with another host.
+        private readonly Trail trail = new Trail();
+        private PoseSession trailOf;
+        private int trailStage;
+        private long nextTrail;
+        private void FollowTrail(long now)
+        {
+            if (trailOf != session || trailStage != session.StageNumber)
+            {
+                // The same level at another PC: they have been there.
+                if (trailOf == session || takeover == null) trail.Clear();
+                trailOf = session;
+                trailStage = session.StageNumber;
+            }
+            if (now < nextTrail || !player || !player.Head) return;
+            nextTrail = now + 300;
+            if ((guest ? appliedPhase : local.Phase) == Life.Standing && takeover == null) trail.Note(player.Head.position);
+            foreach (var track in session.Tracks.Values) if (track.Latest.Head is var head && (head.X != 0 || head.Z != 0)) trail.Note(At(head));
+        }
+
+        // Host: somebody here can go on with the level.
+        private bool HasHeir => session != null && !guest && session.Playing && plan != null && Plans && plan.Heirs.Count != 0;
+
+        // Everybody, every frame of a raid or a level. True: this player goes on with another host.
         private bool TickMeeting(long now)
         {
+            FollowTrail(now);
             if (takeover != null && session.Playing) Arrive();
             meetRank = Math.Max(0, session.Raiders.OrderBy(id => id).ToList().IndexOf(session.LocalId));
             if (guest)
@@ -93,7 +122,7 @@ namespace RetubedCoop
                 return plan?.Go == true && TakeOver(now, "The host is out.");
             }
             if (!Plans) { plan = null; return false; }
-            if (plan == null)
+            if (plan == null || plan.Raid != session.Raid || plan.Seed != Facility.Run.seed)
             {
                 plan = inherited ?? new RaidPlan { Token = BitConverter.ToUInt64(RoomExchange.Random(8), 0) };
                 inherited = null;
@@ -106,6 +135,7 @@ namespace RetubedCoop
                     if (!led) ownLead = plan.Leader;
                 }
                 plan.Go = false;
+                plan.Raid = session.Raid;
                 plan.Seed = Facility.Run.seed;
                 plan.Bots = RaidMode.WithBots;
                 plan.Starts = session.RaidStarts;
@@ -115,6 +145,14 @@ namespace RetubedCoop
             nextPlan = now + 500;
             plan.Go = handing;
             plan.Heirs = session.StillInRaid.Where(id => !session.Parked(id)).OrderBy(id => id).ToList();
+            if (!plan.Raid)
+            {
+                // Whoever stands and has the best PC first. The dead come along, but run nothing.
+                var phases = targets.ToDictionary(t => t.Key, t => t.Value.Member.Phase);
+                Life Phase(ulong id) => phases.TryGetValue(id, out var phase) ? phase : Life.Standing;
+                plan.Starts = Math.Max(1, plan.Heirs.Count);
+                plan.Heirs = plan.Heirs.Where(id => Phase(id) is Life.Standing or Life.Down).OrderBy(id => Phase(id)).ThenByDescending(session.HeirScore).ThenBy(id => id).ToList();
+            }
             session.SetWord(MeetWord, plan.Data());
             return false;
         }
@@ -123,23 +161,22 @@ namespace RetubedCoop
         // This player's own leadership of a room that never moved.
         private ulong ownLead;
 
-        // Host: out, and others still play. After a while one of them takes over.
+        // Host: dead or out, and others still play. A new host means a new loading screen for them, so this PC runs the raid
+        // to its end, unless the host wants to leave.
         private bool HandOver(long now)
         {
-            if (!hostOut || plan == null) return false;
-            if (hostOutAt == 0) hostOutAt = now;
+            if (!hostOut || !hostLeaves || plan == null) return false;
             var inside = session.StillInRaid.Where(id => !session.Parked(id)).ToList();
             if (inside.Count == 0) return false;
             if (!handing)
             {
-                if (now - hostOutAt < WaitAtExitMs) return true;
                 handing = true;
                 nextPlan = 0;
-                hostOutAt = now - WaitAtExitMs;
+                hostOutAt = now;
                 Debug.Log($"[Raid] The host is out. {inside.Count} still inside go on without this PC.");
                 return true;
             }
-            if (now - hostOutAt < WaitAtExitMs + HandMs) return true;
+            if (now - hostOutAt < HandMs) return true;
             foreach (ulong id in session.StillInRaid.ToList()) session.ReleaseRaider(id, true, now, false);
             return false;
         }
@@ -147,26 +184,37 @@ namespace RetubedCoop
         // Guest: still in the raid, but its host is not.
         private bool TakeOver(long now, string why)
         {
-            if (plan == null || !session.Raid || !session.Playing || local.Phase is Life.Out or Life.Wiped || !player || (session.MarkOf(session.LocalId) & (PoseSession.RaidMark.Extracted | PoseSession.RaidMark.Dead)) != 0) return false;
+            bool raid = session.Raid;
+            if (plan == null || plan.Raid != raid || session.Sandbox || !session.Playing || appliedPhase == Life.Wiped || raid && appliedPhase == Life.Out || !player || !player.Head ||
+                (session.MarkOf(session.LocalId) & (PoseSession.RaidMark.Extracted | PoseSession.RaidMark.Dead)) != 0) return false;
+            // This PC knows best where it is. Hosts up to 0.55.0 could name the map of an earlier raid.
+            if (raid) { plan.Seed = Facility.Run.seed; plan.Starts = session.RaidStarts; }
+            string what = raid ? "raid" : "level";
             var heirs = plan.Heirs.Where(id => id == session.LocalId || (session.MarkOf(id) & (PoseSession.RaidMark.Extracted | PoseSession.RaidMark.Dead)) == 0).ToList();
             int rank = heirs.IndexOf(session.LocalId);
-            if (rank < 0) return false;
+            if (heirs.Count == 0 || raid && rank < 0) return false;
+            // Outside a raid the dead come along to the next host, and so does somebody who got up a moment ago.
+            if (rank < 0) rank = heirs.Count;
+            bool dead = appliedPhase == Life.Out;
             var going = new Takeover
             {
-                Plan = plan, Squad = Math.Max(1, session.OwnSquad), Expected = heirs.Count, Health = local.Phase == Life.Down ? 1 : player.CurrentHealth,
+                Plan = plan, Squad = Math.Max(1, session.OwnSquad), Expected = raid ? heirs.Count : Math.Max(heirs.Count, plan.Starts), Level = raid ? null : CampaignTravel.KeptLevel.Of(session),
+                Health = dead ? player.MaxHealth * .25f : appliedPhase == Life.Down ? 0 : player.CurrentHealth,
                 Feet = player.transform.position, Yaw = player.Head.eulerAngles.y, Since = -1
             };
             if (NavMesh.SamplePosition(player.Head.position + Vector3.down * 1.5f, out var floor, 3, NavMesh.AllAreas)) going.Feet = floor.position;
-            Debug.Log($"[Raid] {why} {heirs.Count} still inside, this PC is number {rank + 1} to run the raid. Health {going.Health:F0} at {going.Feet:F1}.");
+            Debug.Log($"[Raid] {why} {heirs.Count} still inside, this PC is number {rank + 1} to run the {what}. Health {going.Health:F0} at {going.Feet:F1}.");
             try { LostHostGuard.Begin(); }
             catch (Exception error) { Logger.LogWarning("Could not guard the outgoing facility. " + error.Message); }
             card = plan.Room(plan.Round + 1, internet);
             try { StartHop(rank == 0, false, ""); }
             catch { LostHostGuard.End(); throw; }
             hop.Meet = true;
-            hop.OpenAfter = rank == 0 ? 0 : 20000 + rank * 15000;
+            hop.OpenAfter = dead ? long.MaxValue / 2 : rank == 0 ? 0 : 20000 + rank * 15000;
             takeover = going;
-            leftOnPurpose = message = why + " The raid goes on in a moment.";
+            // Nothing leads back to the old host's level.
+            if (!raid) RetireGuestReturn();
+            leftOnPurpose = message = why + $" The {what} goes on in a moment.";
             lostHubAt = now;
             // They keep what they carry.
             StartCoroutine(ReturnAfterFailedLoad(true));
@@ -174,18 +222,20 @@ namespace RetubedCoop
         }
 
         // Out of the raid, and somebody else is or was out earlier.
-        private bool Meets => session != null && session.Raid && plan != null && !finalLeave && (guest && !session.HostRests || session.WentAhead || plan.Round > 0);
-        private int meetRank;
+        private bool Meets => session != null && session.Raid && plan is { Raid: true } && !finalLeave && (guest && !session.HostRests || session.WentAhead || plan.Round > 0);
+        private int meetRank, shutSeen;
 
-        private void StartMeeting()
+        private void StartMeeting(bool follows)
         {
             var known = plan;
+            // Everybody comes from the same scoreboard: then the one who ran the raid opens the Hub, and the others look longer.
             if (ownLead == known.Leader) leads = true;
             card = known.Room(0, internet);
             StartHop(false, false, "");
             hop.Meet = true;
             // Whoever finds no room opens one, but never two players at the same moment.
-            hop.OpenAfter = 6000 + 8000 * meetRank;
+            hop.OpenAfter = (follows ? 20000 : 6000) + 8000 * meetRank;
+            shutSeen = EpicNet.Shut;
             gathered = true;
             Debug.Log($"[Raid] Looks for the others' Hub, opens it after {hop.OpenAfter / 1000} s.");
         }
@@ -200,14 +250,16 @@ namespace RetubedCoop
                     arrived = true;
                     if (!session.HasPage || session.Tracks.Count == 0) return -1;
                 }
-                EndHop(takeover != null ? guest ? "Found the new host." : "This PC runs the raid." : guest ? "Found the others' Hub." : "Opened the Hub for the others.");
+                EndHop(takeover != null ? guest ? "Found the new host." : "This PC runs the game now." : guest ? "Found the others' Hub." : "Opened the Hub for the others.");
                 return -1;
             }
-            message = takeover != null ? "The raid goes on in a moment..." : "Looking for the others...";
+            message = takeover != null ? $"The {(takeover.Level == null ? "raid" : "level")} goes on in a moment..." : "Looking for the others...";
             if (discovery != null || entering || !NetworkIdle) return -1;
             if (since > MoveMs) { groupCode = null; ForgetRoom(); message = "The others are not there. Host or join again."; return -1; }
             if (now < hop.Next) return -1;
             hop.Next = now + (internet ? 5000 : 2000);
+            // Somebody was there and closed it: they are on their way to another room with the same code. Look again before opening one.
+            if (internet && EpicNet.Shut != shutSeen) { shutSeen = EpicNet.Shut; hop.OpenAfter = Math.Max(hop.OpenAfter, since + 15000); }
             hop.Host = since >= hop.OpenAfter;
             if (hop.Host)
             {
@@ -224,9 +276,12 @@ namespace RetubedCoop
             if (action == HubStation.Disconnect) { takeover = null; return action; }
             if (session.CampaignSeed.HasValue) return -1;
             var own = takeover;
+            campaign.Kept = own.Level;
+            campaign.GoesOn = true;
+            campaign.Visited = at => trail.Near(at, 4);
             string F(float value) => value.ToString("R", CultureInfo.InvariantCulture);
             session.SetWord(MeetWord, Encoding.UTF8.GetBytes(string.Join("\n", "T", own.Plan.Token.ToString("X"), own.Squad, F(own.Health), F(own.Feet.x), F(own.Feet.y), F(own.Feet.z))));
-            message = "The raid goes on in a moment...";
+            message = $"The {(own.Level == null ? "raid" : "level")} goes on in a moment...";
             if (guest) return -1;
             if (own.Since < 0) own.Since = now;
             own.Others.Clear();
@@ -241,6 +296,11 @@ namespace RetubedCoop
             bool ready = session.Tracks.Count == 0 || session.PartyReady;
             if (own.Launched || !ready || own.Others.Count + 1 < own.Expected && now - own.Since < GatherMs || !Calm(now)) return -1;
             own.Launched = true;
+            if (own.Level != null)
+            {
+                GoOn(own, now);
+                return -1;
+            }
             session.KeptSquads = own.Others.ToDictionary(o => o.Key, o => o.Value.Squad);
             session.KeptSquads[session.LocalId] = own.Squad;
             session.KeptStarts = own.Plan.Starts;
@@ -255,6 +315,25 @@ namespace RetubedCoop
             own.Launched = false;
             own.Since = now - GatherMs + 3000;
             return -1;
+        }
+
+        // Host: the same level of the campaign, on this PC. The room is this player's from now on, unless its leader is here.
+        private void GoOn(Takeover own, long now)
+        {
+            inherited = own.Plan;
+            inherited.Round++;
+            plan = null;
+            if (!session.LeaderHere && card is { } known)
+            {
+                leads = true;
+                inherited.Title = PlayerName.Clean(OwnRoomName);
+                card = CardNow(known.Token, inherited.Title);
+            }
+            Debug.Log($"[Raid] The level goes on with {own.Others.Count + 1} of {own.Expected}.");
+            if (campaign.LaunchKept()) return;
+            Debug.LogWarning("[Raid] Could not start the level again.");
+            own.Launched = false;
+            own.Since = now - GatherMs + 3000;
         }
 
         // Host, right after everybody got well for the start of a run.
@@ -275,20 +354,24 @@ namespace RetubedCoop
             takeover = null;
             bool floor = NavMesh.SamplePosition(own.Feet, out var spot, 1.5f, NavMesh.AllAreas);
             if (floor) player.Teleport(spot.position, Quaternion.Euler(0, own.Yaw, 0) * Vector3.forward);
-            int sent = 0;
+            int sent = 0, fewer = 0;
             if (!guest)
             {
                 var places = own.Others.Values.Select(o => o.Feet).Append(own.Feet).ToArray();
                 var manager = Singleton<AIManager>.I;
                 foreach (var enemy in manager ? manager.sosigs.ToArray() : Array.Empty<Sosig>())
                 {
-                    if (!enemy || !enemy.body || !enemy.hands || enemy.team == AIManager.Team.Friendly || !places.Any(p => (p - enemy.transform.position).sqrMagnitude < 25 * 25)) continue;
+                    if (!enemy || !enemy.body || !enemy.hands || enemy.team == AIManager.Team.Friendly ) continue;
+                    bool beside = places.Any(p => (p - enemy.transform.position).sqrMagnitude < 25 * 25);
+                    // Where they have been most of the enemies are gone already.
+                    if (!beside && (!trail.Near(enemy.transform.position + Vector3.up, 6) || UnityEngine.Random.value > .7f)) continue;
+                    if (!beside) fewer++;
                     enemy.DestroySosig();
                     manager.sosigs.Remove(enemy);
                     sent++;
                 }
             }
-            Debug.Log($"[Raid] Goes on at {(floor ? spot.position : player.transform.position):F1}{(floor ? "" : ", the last place is not there")}, health {player.CurrentHealth:F0}, {sent} enemies beside the players removed.");
+            Debug.Log($"[Raid] Goes on at {(floor ? spot.position : player.transform.position):F1}{(floor ? "" : ", the last place is not there")}, health {player.CurrentHealth:F0}, {sent} enemies removed, {fewer} of them where the players had been. {trail.Count} places known.");
         }
     }
 }

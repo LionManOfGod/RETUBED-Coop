@@ -14,7 +14,10 @@ namespace RetubedCoop
     // volume settings apply to it there. When this fails, the voice plays through Unity as before.
     internal sealed class VoiceLine : IDisposable
     {
-        private static bool broken;
+        // After a failure it is tried again. Once it stayed off until the game was closed.
+        private static float retryAt;
+        // The game's speech line can be held only once, so all voices hold it together.
+        private static int holders;
         private static string path;
         // For trials.
         internal static string Where => path;
@@ -28,13 +31,13 @@ namespace RetubedCoop
 
         internal static VoiceLine Start()
         {
-            if (broken || !Singleton<global::Audio>.I) return null;
+            if (Time.realtimeSinceStartup < retryAt || !Singleton<global::Audio>.I) return null;
             var made = new VoiceLine();
             try { made.Begin(); Open++; return made; }
             catch (Exception error)
             {
                 made.Free();
-                broken = true;
+                retryAt = Time.realtimeSinceStartup + 20;
                 Debug.LogWarning("[Voices] Players' voices play outside the game's sound: " + error.Message);
                 return null;
             }
@@ -76,8 +79,10 @@ namespace RetubedCoop
             var core = RuntimeManager.CoreSystem;
             bus = Speech();
             // Keeps the bus there while nobody else speaks.
-            Must(bus.lockChannelGroup(), "Lock");
+            var held = bus.lockChannelGroup();
+            if (held != RESULT.ERR_ALREADY_LOCKED) Must(held, "Lock");
             locked = true;
+            holders++;
             Must(RuntimeManager.StudioSystem.flushCommands(), "Commands");
             Must(bus.getChannelGroup(out var group), "Group");
             var info = new CREATESOUNDEXINFO
@@ -127,7 +132,7 @@ namespace RetubedCoop
             channel.clearHandle();
             if (sound.hasHandle()) sound.release();
             sound.clearHandle();
-            if (locked && bus.isValid()) bus.unlockChannelGroup();
+            if (locked && --holders == 0 && bus.isValid()) bus.unlockChannelGroup();
             locked = false;
         }
 

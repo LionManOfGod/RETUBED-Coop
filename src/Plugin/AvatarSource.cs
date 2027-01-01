@@ -159,6 +159,14 @@ namespace RetubedCoop
             for (int i=0; i<Appearance.PhysicalSlots; i++) RememberWear(i);
         }
 
+        // Canisters, fuel cells and breakable boxes fit in no pocket, so they have no storage part. Others did not see them.
+        private static ItemDef HeldDef(Interactable held)
+        {
+            var def = held.TryGetComponent<Storable>(out var stored) && stored.Def ? stored.Def.Item : null;
+            if (!def && held.TryGetComponent<Footlong.Serialization.SerializableObjectRoot>(out var root)) def = root.ItemDef.GetAsset();
+            return def ? def : null;
+        }
+
         private void Hand(PoseSession session, InteractionHand hand, int side, SharedItems shared)
         {
             var gloves = hand.animator.WearingGloves;
@@ -178,14 +186,13 @@ namespace RetubedCoop
             if (held && hand.IsHoldingSomething && !HeldStack(hand) && shared?.Registered(hand) != true &&
                 !LevelRecycler.IsActivePreview(held) &&
                 (side == 0 || held != SharedItems.Primary(player.LeftInteractionHand.HoldingInteractable)) &&
-                held.TryGetComponent<Storable>(out var stored) && stored.Def && stored.Def.Item &&
-                !stored.Def.Item.HasProperty<ItemFirearmDef>() && catalog.TryGetId(stored.Def.Item, out var id))
+                HeldDef(held) is { } def && !def.HasProperty<ItemFirearmDef>() && catalog.TryGetId(def, out var id))
             {
-                var offset = inv * (stored.transform.position - anchor.position);
+                var offset = inv * (held.transform.position - anchor.position);
                 if (offset.sqrMagnitude <= 4)
                 {
                     look.HeldItems[side] = id;
-                    look.HeldOffsets[side] = Pose(offset, inv * stored.transform.rotation);
+                    look.HeldOffsets[side] = Pose(offset, inv * held.transform.rotation);
                 }
             }
             values.CopyTo(handPlaces, 0);

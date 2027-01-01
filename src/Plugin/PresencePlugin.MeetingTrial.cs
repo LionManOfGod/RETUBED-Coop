@@ -12,17 +12,75 @@ namespace RetubedCoop
     // before and with everything carried. Then the guest gets out too, and both meet in the Hub that the host leads.
     public sealed partial class PresencePlugin
     {
-        private static bool MeetingTrial => raidTrial == "takeover";
+        private static bool MeetingTrial => raidTrial is "takeover" or "takeoverdead";
 
         private void UpdateMeetingTrial()
         {
             if (trioStarted || !session.PartyReady && !guest || !session.HasPage || session.Tracks.Count != 1) return;
             trioStarted = homeLeft = true;
-            StartCoroutine(Guarded(Nested(ownTrial == "host" ? LeavesFirst() : TakesOver())));
+            StartCoroutine(Guarded(Nested(raidTrial == "takeoverdead" ? ownTrial == "host" ? DiesFirst() : PlaysOn() : ownTrial == "host" ? LeavesFirst() : TakesOver())));
             StartCoroutine(HomeFault());
         }
 
         private int TrialGear() => shared.States().Count(s => s.Owner == session.LocalId);
+
+        // The host dies. The raid stays where it is until the guest gets out, and both see the same last scoreboard.
+        private IEnumerator DiesFirst()
+        {
+            yield return Rest(12);
+            RaidNeed(campaign.LaunchRaid(PoseSession.RaidSquads.Alone, 4835085), "the raid did not start");
+            yield return Until(() => session?.Playing == true && session.Tracks.Count == 1 && player && player.Head && campaign.Raid != null, "the raid never came", 150);
+            yield return Await("guest", "ready", 120);
+            RaidPass($"is in the raid, headset {player.Head.position.y - player.transform.position.y:F2} m up");
+            player.invincible = false;
+            local.Damage(local.Maximum * 2);
+            yield return Rest(2);
+            RaidNeed(local.Phase == Life.Down, $"is {local.Phase} and not down");
+            local.Retire();
+            yield return Until(() => hostOut, "never died", 10);
+            Tell("dead");
+            for (float end = Time.realtimeSinceStartup + 35; Time.realtimeSinceStartup < end;)
+            {
+                RaidNeed(!handing && session?.Playing == true && session.Tracks.Count == 1 && local.Phase == Life.Out, "gave the raid away");
+                yield return null;
+            }
+            RaidPass("is dead for 35 s and the raid stays");
+            Tell("waited");
+            yield return Until(() => rest != null && rest.Final, "saw no last scoreboard", 150);
+            RaidPass("sees the last scoreboard after the guest got out");
+            Tell("met");
+            yield return Await("guest", "met", 60);
+            StartCoroutine(QuitAfterCleanup());
+        }
+
+        private IEnumerator PlaysOn()
+        {
+            yield return Until(() => session?.Playing == true && session.Tracks.Count == 1 && player && player.Head && campaign?.Raid != null, "the raid never came", 170);
+            player.invincible = true;
+            StandAt(campaign.Raid.TrialExit(true));
+            yield return Rest(3);
+            Tell("ready");
+            yield return Await("host", "dead", 60);
+            var scene = player.gameObject.scene;
+            var at = player.transform.position;
+            while (!Told("host", "waited"))
+            {
+                RaidNeed(takeover == null && session?.Playing == true && player && player.gameObject.scene == scene, "was taken out of the raid");
+                yield return null;
+            }
+            float moved = Vector3.ProjectOnPlane(player.transform.position - at, Vector3.up).magnitude;
+            RaidNeed(moved < 4, $"was moved {moved:F1} m");
+            RaidPass($"plays on beside the dead host, headset {player.Head.position.y - player.transform.position.y:F2} m up");
+            var exit = campaign.Raid.TrialExit(false);
+            StandAt(exit);
+            yield return Rest(3);
+            Pull(exit);
+            yield return Until(() => rest != null && rest.Final, "saw no last scoreboard", 90);
+            RaidPass("got out and sees the last scoreboard");
+            Tell("met");
+            yield return Await("host", "met", 60);
+            StartCoroutine(QuitAfterCleanup());
+        }
 
         private IEnumerator LeavesFirst()
         {
@@ -40,6 +98,9 @@ namespace RetubedCoop
             yield return Rest(3);
             Pull(exit);
             yield return Until(() => hostOut, "did not get out", 30);
+            yield return Rest(20);
+            RaidNeed(!handing && session?.Playing == true && session.Tracks.Count == 1, "gave the raid away unasked");
+            LeaveFromWrist();
             float from = Time.realtimeSinceStartup;
             yield return Until(() => handing, "waits for the guest forever", 40);
             RaidPass($"waited {Time.realtimeSinceStartup - from:F0} s for the other one and went");

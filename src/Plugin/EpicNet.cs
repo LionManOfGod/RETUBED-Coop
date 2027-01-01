@@ -270,6 +270,8 @@ namespace RetubedCoop
             details.Release();
         }
 
+        // How often a room that this player was in has closed.
+        internal static int Shut { get; private set; }
         private static void MemberChanged(ref LobbyMemberStatusReceivedCallbackInfo info)
         {
             if (lobby == null || info.LobbyId != lobby || info.TargetUserId != me) return;
@@ -277,6 +279,7 @@ namespace RetubedCoop
             Debug.LogWarning($"[Epic] Out of the room. {info.CurrentStatus}");
             // Players who are already connected can go on without the listing.
             if (info.CurrentStatus == LobbyMemberStatus.Kicked) Kicked = true;
+            if (!Hosting) Shut++;
             if (Hosting) Problem = "Epic closed the listing. Host again to let others in.";
         }
 

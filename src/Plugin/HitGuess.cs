@@ -32,6 +32,12 @@ namespace RetubedCoop
         private readonly Vector3[] push = new Vector3[EnemySnapshot.LinkCount], offset = new Vector3[EnemySnapshot.LinkCount];
         private float pushedAt = -10;
         private const float Lasts = .35f, Furthest = .07f;
+        // A blow with a fist or a weapon moves the whole body, and for longer than a bullet does.
+        internal const float FurthestBlow = .25f;
+        private const float BlowLasts = .55f;
+        private float lasts = Lasts;
+        internal static int Blows;
+        internal static float LastBlow;
 
         private static readonly Dictionary<ItemDef, (SosigStatsProfile Stats, SosigLinkStatsProfile Links)> known = new();
 
@@ -71,12 +77,15 @@ namespace RetubedCoop
             return gash;
         }
 
-        internal void Push(byte link, Vector3 by)
+        internal void Push(byte link, Vector3 by, bool blow = false)
         {
-            if (Time.unscaledTime - pushedAt > Lasts) Array.Clear(push, 0, push.Length);
+            if (Time.unscaledTime - pushedAt > lasts) Array.Clear(push, 0, push.Length);
             pushedAt = Time.unscaledTime;
+            lasts = blow ? BlowLasts : Lasts;
+            float most = blow ? FurthestBlow : Furthest, spread = blow ? .6f : 2;
+            if (blow) { Blows++; LastBlow = by.magnitude; }
             for (int i = 0; i < push.Length; i++)
-                push[i] = Vector3.ClampMagnitude(push[i] + by / (1 + 2 * System.Math.Abs(i - link)), Furthest);
+                push[i] = Vector3.ClampMagnitude(push[i] + by / (1 + spread * System.Math.Abs(i - link)), most);
         }
 
         private void Forget()
@@ -115,7 +124,7 @@ namespace RetubedCoop
 
         internal void After(Transform[] bones)
         {
-            float age = (Time.unscaledTime - pushedAt) / Lasts;
+            float age = (Time.unscaledTime - pushedAt) / lasts;
             if (age >= 1) return;
             // Quickly out and slowly back.
             float share = age < .15f ? age / .15f : 1 - (age - .15f) / .85f;

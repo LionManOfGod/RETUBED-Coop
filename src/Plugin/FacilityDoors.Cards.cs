@@ -120,6 +120,7 @@ namespace RetubedCoop
                 if (!next.Accepted) continue;
                 accepted.SetValue(r,true);
                 ((GameObject)acceptLight.GetValue(r)).SetActive(true);
+                QuietGrids(i);
                 if (!shared.Catalog.TryGetValue(next.Content,out var def)) continue;
                 var handle = cardAssets[i] = def.Prefab.GetHandle();
                 if (!handle.Object || !handle.Object.GetComponent<SecCard>()) continue;

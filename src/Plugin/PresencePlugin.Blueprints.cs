@@ -29,15 +29,29 @@ namespace RetubedCoop
         private void PatchBlueprints()
         {
             bumping.Patch(AccessTools.Method(typeof(UploadPanel), nameof(UploadPanel.StartUpload)), postfix: new HarmonyMethod(typeof(PresencePlugin), nameof(AfterUpload)));
+            bumping.Patch(AccessTools.Method(typeof(ChipR), nameof(ChipR.StartUpload)), prefix: new HarmonyMethod(typeof(PresencePlugin), nameof(MayUpload)));
             bumping.Patch(AccessTools.Method(typeof(ChipR), "Opened"), postfix: new HarmonyMethod(typeof(PresencePlugin), nameof(AfterUploadScreen)));
         }
 
         private static UploadData Blueprints => SaveManager.CurrentProfile?.GetOrCreateComponent<UploadData>("footlong.base", "VendOS");
 
+        // A click on the share button also reached the game's own upload, which then worked outside the Hub.
+        private static int sharedFrame = -1;
+        internal static int UploadsStopped;
+        private static bool MayUpload(ChipR __instance)
+        {
+            if (!walker || walker.session == null || __instance.VendOS && __instance.VendOS.InHubMode && Time.frameCount != sharedFrame) return true;
+            UploadsStopped++;
+            return false;
+        }
+
+        // Nobody learns anything from the others in the middle of a raid.
+        private bool KeepsBlueprints => session != null && session.Raid;
+
         // The game has saved these for this player already.
         private static void AfterUpload(HashSet<ItemDef> __1)
         {
-            if (!walker || walker.session == null || walker.items == null || __1 == null) return;
+            if (!walker || walker.session == null || walker.items == null || __1 == null || walker.KeepsBlueprints) return;
             walker.SendBlueprints(__1, "Uploaded");
         }
 
@@ -58,7 +72,7 @@ namespace RetubedCoop
         private void OnBlueprints(ulong from, uint[] ids)
         {
             var own = Blueprints;
-            if (own == null || items == null) return;
+            if (own == null || items == null || KeepsBlueprints) return;
             int added = 0;
             foreach (uint id in ids)
                 if (items.TryGetValue(id, out var def) && def.TryGetProperty<ItemSpawnerDef>(out _) && own.UploadedItems.Add(def.RefId)) added++;
@@ -157,6 +171,8 @@ namespace RetubedCoop
 
         private void ShareAll()
         {
+            sharedFrame = Time.frameCount;
+            if (KeepsBlueprints) return;
             if (session == null || Blueprints == null || clock.ElapsedMilliseconds < sharedUntil) return;
             var defs = new List<ItemDef>();
             foreach (var item in Blueprints.UploadedItems) if (item.TryGetAsset<ItemDef>(out var def)) defs.Add(def);
@@ -175,8 +191,8 @@ namespace RetubedCoop
                 var (button, text) = shareButtons[screen];
                 if (!screen || !button) { shareButtons.Remove(screen); continue; }
                 bool company = session.Tracks.Count > 0, some = Blueprints?.UploadedItems.Count > 0;
-                button.interactable = company && some && now >= sharedUntil;
-                string say = now < sharedUntil ? sharedText : !company ? "No one to share with" : !some ? "Nothing to share" : "Share my blueprints";
+                button.interactable = !KeepsBlueprints && company && some && now >= sharedUntil;
+                string say = KeepsBlueprints ? "Not in a raid" : now < sharedUntil ? sharedText : !company ? "No one to share with" : !some ? "Nothing to share" : "Share my blueprints";
                 if (text.text != say) text.text = say;
             }
         }

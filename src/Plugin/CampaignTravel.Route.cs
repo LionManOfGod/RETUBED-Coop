@@ -63,6 +63,8 @@ namespace RetubedCoop
             return method == null ? 0 : (int)method.Invoke(null,null) >> 1;
         }
 
+        internal static void ShareKeepTaking() => PoseSession.KeepTaking = () => ToggleType != null && (HostLevelOptions() & 16) == 0;
+
         // Negative lets Facility Shuffle use the local settings. A saved run
         // keeps its map order even when the host has changed the setting since.
         private static int SharedLevelToggles()
@@ -72,7 +74,7 @@ namespace RetubedCoop
             if (session == null || session.Sandbox) return -1;
             if (session.CampaignSeed.HasValue)
                 return session.LevelOptions << 1 | RouteToggle(session.CampaignOptions);
-            if (c.client || c.Transit?.SavedRoute is not uint saved) return -1;
+            if (c.client || (c.Kept?.Options ?? c.Transit?.SavedRoute) is not uint saved) return -1;
             return HostLevelOptions() << 1 | RouteToggle(saved);
         }
 
@@ -124,7 +126,7 @@ namespace RetubedCoop
         {
             var c = active;
             if (c == null || !__0.isMultiLevelRun) return;
-            uint? route = c.client ? c.network.CampaignOptions : c.Transit?.SavedRoute;
+            uint? route = c.client ? c.network.CampaignOptions : c.Kept?.Options ?? c.Transit?.SavedRoute;
             if (route.HasValue) c.ApplyRoute(__0,route.Value);
         }
 

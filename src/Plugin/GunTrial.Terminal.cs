@@ -102,7 +102,8 @@ namespace RetubedCoop
                     Handovers.TrialLevers = 2;
                     if (wait < 1000) return false;
                     Handovers.TrialLevers = 0;
-                    Step("the guest pulled the other lever");
+                    if (Handovers.Guessed != 2) throw new InvalidOperationException($"{Handovers.Guessed} of 2 pulls showed at once.");
+                    Step($"the guest pulled the other lever, both showed at once, the host answered after {Handovers.GuessWait} ms");
                     return false;
                 case 3:
                     if (wait < 1000) return false;
