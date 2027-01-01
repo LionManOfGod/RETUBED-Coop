@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Incomplete travel files during write and recovery
+
+C1.05 partial on 2027-01-01 with `./tests/TravelRestart.ps1 -DelayedArrival -InterruptedPeer Host -MissingGuest -Torn` inside solo guard. Writers 095245 and 095257, readers 095430 and 095442. Co-op SHA256 `B7F96A84D6E398A155AFAF7B502BBF5D49253FE43D3185D3C02AE4F9C25E3374`. One plugin per client, 1.83 m, solo guard unchanged for 78 entries across two roots.
+
+Each peer separately attempted to load a disposable half-write before saving its complete checkpoint. The original host copy was staged and the guest copy was final. During recovery both also tried to promote separate verified copies truncated after validation. Host 3894/7789 and guest 1760/3520 bytes were rejected without publishing the destination, deferred health or carried items. Both source hashes survived. The host now publishes prepared health and leases only after successful promotion.
+
+After the absent guest refusal, the original party recovered Warehouses, seed 999918198, layout 89AEA9AF, scores 1100 and 1000. Health applied once per player and the three instances -589187453, 399238798 and -1838513615 matched. This is a later stage in biome 0. The standard shuffled route requires a single biome with six stages. A later biome remains unverified.
+
 ## Travel recovery on both peers
 
 N1.05 and C1.05 partial on 2027-01-01 with the same build as the downed Habs test. Both `./tests/TravelRestart.ps1` runs used solo guard across two roots with 78 entries. Each process loaded one plugin at 1.83 m. Host 094157 and guest 094210 first exposed an outdated test decoder. A stage value of 32095 combines room flags, size and six Shuffle options. The verifier now extracts size separately and rejects raid bits on this campaign fixture. TransitDecisionEvidence passed including packed values and out-of-range cases.

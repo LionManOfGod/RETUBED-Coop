@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([switch]$ThirdFacility,[switch]$DelayedArrival,[ValidateSet('Host','Guest')][string]$InterruptedPeer,
-    [switch]$FacilityShuffle,[switch]$Uploads,[switch]$MissingGuest)
+    [switch]$FacilityShuffle,[switch]$Uploads,[switch]$MissingGuest,[switch]$Torn)
 if ($DelayedArrival) { $ThirdFacility = [switch]$true }
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -9,6 +9,7 @@ $delay = $env:RETUBED_COOP_TRIAL_DELAY_ARRIVAL
 $steps = if ($ThirdFacility) { 2 } else { 1 }
 $old = $env:RETUBED_COOP_TRIAL_TRANSIT
 $oldUploads = $env:RETUBED_COOP_TRIAL_UPLOAD
+$oldTorn = $env:RETUBED_COOP_TRIAL_TORN
 $oldMissingGuest = $env:RETUBED_COOP_TRIAL_MISSING_GUEST
 $oldHealth = $env:RETUBED_COOP_TRIAL_TRAVEL_HEALTH
 $seed = $env:RETUBED_COOP_TRIAL_SEED
@@ -86,6 +87,7 @@ function Get-ShuffledTransition([guid]$Session,[string]$Action) {
 }
 
 try {
+    $env:RETUBED_COOP_TRIAL_TORN = if ($Torn) { $write.ToString('D') } else { $null }
     $env:RETUBED_COOP_TRIAL_SEED = '-2000510018'
     $env:RETUBED_COOP_TRIAL_NEXT = '1'
     $env:RETUBED_COOP_TRIAL_CHAIN = [int]$ThirdFacility.IsPresent
@@ -188,6 +190,18 @@ try {
         }
         Write-Host "PASS $InterruptedPeer staged checkpoint survived backup and restore."
     }
+    $intact = @{}
+    if ($Torn) {
+        foreach ($role in 'Host','Guest') {
+            $f = $checkpoints[$role]
+            $source = if ($InterruptedPeer -eq $role) { Join-Path $f.DirectoryName $stagedName } else { $f.FullName }
+            $intact[$role] = @{ Path=$source; Hash=(Get-FileHash -LiteralPath $source).Hash; Length=(Get-Item -LiteralPath $source).Length }
+            $log = Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            $expected = "[Transit] PASS torn file step=$steps host=$($role -eq 'Host') recovery=False key=$($f.BaseName.ToLowerInvariant()) bytes=$($intact[$role].Length -shr 1)/$($intact[$role].Length)"
+            if (@(Get-Content $log.FullName | Where-Object { $_ -ceq $expected }).Count -ne 1) { throw "Missing $role incomplete write evidence." }
+        }
+        $env:RETUBED_COOP_TRIAL_TORN = $read.ToString('D')
+    }
     $env:RETUBED_COOP_TRIAL_TRANSIT = 'read'
     if ($Uploads) { $env:RETUBED_COOP_TRIAL_UPLOAD = 'read' }
     $env:RETUBED_COOP_TRIAL_SEED = '98765'
@@ -206,6 +220,14 @@ try {
         $lines = Get-Content -LiteralPath $log.FullName
         $key = [guid]::ParseExact($checkpoints[$role].BaseName,'N')
         $profile = "$project/build/lab/Pair$role/profiles/$read"
+        if ($Torn) {
+            $original = $intact[$role]
+            $expected = "[Transit] PASS torn file step=$steps host=$($role -eq 'Host') recovery=True key=$($key.ToString('N')) bytes=$($original.Length -shr 1)/$($original.Length)"
+            if (@($lines -ceq $expected).Count -ne 1 -or (Get-FileHash -LiteralPath $original.Path).Hash -cne $original.Hash) {
+                throw "Missing $role recovery interruption proof or altered source."
+            }
+            Write-Host "PASS $role refused partial write and interrupted promotion, source unchanged."
+        }
         Assert-TravelReader $role $lines $profile $key $steps $snapshots[$role] ($InterruptedPeer -eq $role) $originalHash
         if ($InterruptedPeer -eq 'Guest' -and $role -eq 'Guest') {
             & "$PSScriptRoot/VerifyTransitReplay.ps1" -Lines $lines -Key $key -Hash $hash -Mask $hostMask -Stage $steps -Profile $read
@@ -237,6 +259,7 @@ try {
     Write-Host 'PASS inter-facility restart from isolated campaign data.'
 } finally {
     $env:RETUBED_COOP_TRIAL_UPLOAD = $oldUploads
+    $env:RETUBED_COOP_TRIAL_TORN = $oldTorn
     $env:RETUBED_COOP_TRIAL_MISSING_GUEST = $oldMissingGuest
     $env:RETUBED_COOP_TRIAL_TRAVEL_HEALTH = $oldHealth
     $env:RETUBED_COOP_TRIAL_TRANSIT = $old

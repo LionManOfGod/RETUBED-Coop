@@ -49,15 +49,22 @@ namespace RetubedCoop
             return new TransitCheckpoint(key,files[0]);
         }
 
-        internal static TransitCheckpoint Stage(string directory,Guid key,byte[] bytes)
+        internal static FileStream BeginStage(string directory,Guid key,byte[] bytes)
         {
             if (bytes == null || bytes.Length == 0) throw new InvalidDataException("Empty campaign checkpoint.");
             Directory.CreateDirectory(directory);
             if (key == Guid.Empty || Directory.GetFiles(directory).Any(p => ForKey(p,key)))
                 throw new InvalidDataException("Overlapping campaign checkpoint.");
             string temp = Path.Combine(directory,StageName(key,bytes));
-            using (var stream = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            return new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        }
+
+        internal static TransitCheckpoint Stage(string directory,Guid key,byte[] bytes)
+        {
+            string temp;
+            using (var stream = BeginStage(directory,key,bytes))
             {
+                temp = stream.Name;
                 stream.Write(bytes,0,bytes.Length);
                 stream.Flush(true);
             }

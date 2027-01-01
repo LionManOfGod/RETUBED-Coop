@@ -11,6 +11,60 @@ namespace RetubedCoop
 {
     internal sealed partial class CampaignTransit
     {
+        private Action interruptTrial;
+
+        private bool TornTrial(string phase) =>
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TORN") == session.ToString("D") &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_TRANSIT") == phase &&
+            FieldVendos.TrialProfile(storage == null ? "Guest" : "Host");
+
+        // The original files stay intact. Only this private copy can be
+        // interrupted, once during staging or after validating the destination.
+        private void ProbeIncomplete(Snapshot saved,byte[] bytes,bool recovery)
+        {
+            string root = Path.Combine(Path.GetTempPath(),"coop-transit-"+Guid.NewGuid().ToString("N"));
+            var copy = new CampaignTransit(root,session,profile,storage,
+                new System.Collections.Generic.List<SharedItems.Carry>(),squad,false);
+            Guid key = saved.Transition.Value;
+            int half = bytes.Length / 2;
+            string path;
+            using (var stream = TransitCheckpoint.BeginStage(copy.directory,key,bytes))
+            {
+                path = stream.Name;
+                stream.Write(bytes,0,recovery ? bytes.Length : half);
+                stream.Flush(true);
+            }
+            bool interrupted = !recovery;
+            copy.interruptTrial = () =>
+            {
+                if (!recovery || interrupted) throw new InvalidOperationException("Unexpected promotion attempt.");
+                using var stream = File.Open(path,FileMode.Open,FileAccess.Write,FileShare.None);
+                stream.SetLength(half);
+                stream.Flush(true);
+                interrupted = true;
+            };
+            var checkpoint = TransitCheckpoint.Find(copy.directory,key);
+            try
+            {
+                copy.Prepare(key,saved.Stage,saved.Seed,saved.RoomEligibility);
+                throw new InvalidOperationException("Accepted an incomplete travel file.");
+            }
+            catch (InvalidDataException error) when (error.Message == "Incomplete or unverified staged checkpoint.")
+            {
+                if (!interrupted || copy.resume != null || copy.pending != null || copy.preparedHealth != null ||
+                    copy.trialHealth != null || copy.carried.Count != 0 || copy.Recovery != Guid.Empty ||
+                    File.Exists(checkpoint.Final) || !File.ReadAllBytes(path).SequenceEqual(bytes.Take(half)))
+                    throw new InvalidOperationException("Failed travel published partial state.");
+                Debug.Log($"[Transit] PASS torn file step={saved.Stage} host={saved.Host} recovery={recovery} key={key:N} bytes={half}/{bytes.Length}");
+            }
+            finally
+            {
+                File.Delete(path);
+                Directory.Delete(copy.directory);
+                Directory.Delete(root);
+            }
+        }
+
         // The host has joined its squad, but the first Hub Pump has not run.
         // Use the actual empty roster and the unmodified recovery file.
         internal void ProbeMissingGuest(PoseSession pair)

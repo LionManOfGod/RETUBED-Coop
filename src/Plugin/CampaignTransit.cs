@@ -215,7 +215,9 @@ namespace RetubedCoop
                 throw new InvalidDataException("Lost campaign state while saving travel.");
             VerifyScores(run,restored);
             var rebound = storage?.BindTravel(restored.Leases);
-            var file = TransitCheckpoint.Stage(directory,save.Transition.Value,Encoding.UTF8.GetBytes(json));
+            var bytes = Encoding.UTF8.GetBytes(json);
+            if (TornTrial("write")) ProbeIncomplete(save,bytes,false);
+            var file = TransitCheckpoint.Stage(directory,save.Transition.Value,bytes);
             file.Promote();
             pending = file.Final;
             if (rebound != null)
@@ -269,20 +271,32 @@ namespace RetubedCoop
             if (next == null || next.level.RefId != saved.Level || next.seed != saved.LevelSeed)
                 throw new InvalidDataException("Saved destination no longer matches installed content.");
             RestoreScores(run,saved);
+            if (interruptTrial == null && TornTrial("read"))
+                ProbeIncomplete(saved,file.Read(),true);
+            SharedItems.Carry[] leases = null;
+            var health = preparedHealth;
+            var evidence = trialHealth;
             if (storage != null)
             {
-                var leases = storage.BindTravel(saved.Leases);
+                leases = storage.BindTravel(saved.Leases);
                 if (CampaignTravel.RestartTrial && TrialPair)
-                    trialHealth = storage.TrialTravelMembers(saved.Guests).Select(squad.StandingMember)
+                    evidence = storage.TrialTravelMembers(saved.Guests).Select(squad.StandingMember)
                         .Select(member => (member,member.Health,member.State.Revision)).ToArray();
-                preparedHealth = storage.PrepareTravelHealth(squad,saved.Guests,saved.Health);
-                carried.Clear();
-                carried.AddRange(leases);
+                health = storage.PrepareTravelHealth(squad,saved.Guests,saved.Health);
             }
             if (file.Staged)
             {
+                interruptTrial?.Invoke();
                 file.Promote();
                 Debug.Log($"[Transit] Recovered verified staged checkpoint step={saved.Stage} host={saved.Host}");
+            }
+            // Do not publish leases or deferred health if promotion failed.
+            if (leases != null)
+            {
+                preparedHealth = health;
+                trialHealth = evidence;
+                carried.Clear();
+                carried.AddRange(leases);
             }
             resume = saved;
             Recovery = key;
