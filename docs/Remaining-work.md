@@ -6,6 +6,16 @@ The first release targets two friends on separate PCs. Design and test capacity 
 
 Start with the [actionable work checklist](Work-checklist.md). Each row has one primary session and a pass condition. These headings retain the full workstream criteria and prior evidence.
 
+## Facility screen and individual loadouts
+
+This is the new scope of C4.11 for campaign and raids, replacing the old shared kit choice. Keep the row open until the screen flow and individual equipment are verified together.
+
+- [ ] Regular campaign host sees **Bosses**, **Destructible doors**, **New blueprints only** and **Continue taking blueprints**. Enabling Bosses automatically enables Destructible doors. Put **Continue** at the bottom of the screen.
+- [ ] Raid host can configure these options for PvE and PvP within the lobby. Online PvP always uses the raid defaults with everything enabled. Verify that campaign choices cannot carry into locked PvP settings.
+- [ ] **Continue** opens **Select loadout**. Keep the launch lever unavailable until the host selects a loadout. Verify back navigation and switching modes do not bypass this requirement.
+- [ ] Guests always see **Select loadout** directly. Each guest starts on **Scavenger** and receives that standard loadout if they do nothing. Choosing a different kit changes only that player's selection. Guests never need to confirm a default to let the host launch.
+- [ ] Test separate free and paid choices, an unaffordable kit, cancellation and reconnect. Each player pays only for their own selection. Verify no stale charges or extra kits after a retry. Record the host and guest screens and actual starting items on both PCs.
+
 ## Current scope
 
 Sandbox (S1) and both ranges are on hold at the user's request. Continue
@@ -216,7 +226,7 @@ These changes are in the code. Check each one on two PCs with headsets.
 | Relayed speech, hit, impact, handling, shot and reload sounds | Volume and position on both PCs, and that menu sounds stay private |
 | Slide or bolt movement and muzzle flash | Several gun types |
 | Respawner burst and sound on arrival | Joining and each new level |
-| Guests get the host's kind of loadout with their own items | A free pick, a paid pick and a guest who cannot pay |
+| Guests choose independently with Scavenger selected by default | A free pick, a paid pick and a guest who cannot pay |
 | Grabbing dropped packs and pulling packs or hats off enemies | Each pack and hat type |
 | Taking an item from the other player's hand | No duplicate or loss, and holstered and worn items stay put |
 | Held items are solid to the other player's items | Contact while both players move |
@@ -295,7 +305,7 @@ tasks stay open until somebody plays them on headsets.
 | Explosions used stand-in sparks and sound | The game's own effects | A1.08 |
 | Coins, capsules, grenades, bought boxes and fuel cells stayed with the host | The guest holds the real one. The host repeats what it does to the level | G1.09 |
 | A guest arrived in a run without the gear they carried in the Hub | It comes along | G1.09 |
-| Guests started with the free loadout | Each guest gets the host's kind of loadout and pays for their own (0.8.0) | C4.11 |
+| Guests started with the free loadout | Replace the shared 0.8.0 kit choice with independent selections and a Scavenger default | C4.11 |
 
 ### Version 0.9.0 (protocol 79)
 
