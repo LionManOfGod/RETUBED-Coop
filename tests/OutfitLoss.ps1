@@ -2,11 +2,13 @@
 param(
     # Archived logs in host, guest and optional third observer order.
     [switch]$ThirdObserver,
+    [switch]$BurstPayment,
     [ValidateCount(2,3)][ValidatePattern('^player_\d{8}_\d{6}\.log$')][string[]]$ReplayLogs,
     # Only for archived pairs recorded before the host observer existed.
     [switch]$AllowLegacyReplay
 )
 $ErrorActionPreference = 'Stop'
+if ($BurstPayment -and !$ThirdObserver) { throw 'Burst payment needs a third observer.' }
 if ($ReplayLogs -and $ReplayLogs.Count -ne (2+[int]$ThirdObserver.IsPresent)) { throw 'Wrong number of replay logs.' }
 if ($ThirdObserver -and $AllowLegacyReplay) { throw 'Observer proof requires current logs.' }
 if ($AllowLegacyReplay -and !$ReplayLogs) { throw 'Legacy evidence requires -ReplayLogs.' }
@@ -24,6 +26,7 @@ if (!$PSBoundParameters.ContainsKey('ReplayLogs')) {
     $settings.RETUBED_COOP_TRIAL_HAND_STACK = '1'
     $settings.RETUBED_COOP_TRIAL_REPAIR = '3'
     $settings.RETUBED_COOP_TRIAL_OUTFIT_LOSS = '1'
+    if ($BurstPayment) { $settings.RETUBED_COOP_TRIAL_BURST_PAYMENT = '1' }
     $prior = @{}
     try {
         foreach ($key in $settings.Keys) {
@@ -114,10 +117,12 @@ for ($i=0; $i -lt $batches.Count; $i++) {
     if ($i -gt 0 -and $seq -ne $previous+1) { throw "Missing outfit proof before $seq." }
     $previous = $seq
     if ($i -lt 2) { $lost += $seq }
-    if ($i -ge 3) { $recovered += $seq }
+    if ($i -eq 3) { $burstSeq = $seq }
+    if ($i -ge 3 -and (!$BurstPayment -or $i -ge 5)) { $recovered += $seq }
     foreach ($name in 'first','second','pistol','mag') {
         $record = @($peer -cmatch "^\[OutfitLoss\] seq=$seq role=$name ")
         $direct = $name -eq 'second' -or ($name -eq 'first' -and $i -ge 3)
+        if ($BurstPayment -and $i -in 3,4) { $direct=$false }
         if ($record.Count -ne 1 -or $record[0] -cnotmatch "token=([1-9]\d*) seed=(-?\d+) direct=$direct$") {
             throw "Wrong direct record for $name at $seq."
         }
@@ -191,7 +196,32 @@ if (!$received.Count -and $AllowLegacyReplay) {
     }
     Write-Host 'PASS physical belt release at 30 seconds and standing avatar recovery on a new endpoint'
 }
+if ($BurstPayment) {
+    $sent = @($peer -cmatch '^\[Burst\]')
+    $payments = @($authority -cmatch '^\[Burst\]')
+    if ($sent.Count -ne 1 -or $sent[0] -cne "[Burst] submitted seq=$burstSeq balance=100" -or
+        $payments.Count -ne 3 -or $payments[0] -cnotmatch "^\[Burst\] interrupted owner=$player request=(\d+) seq=$burstSeq current=([1-9]\d*,[1-9]\d*)$") {
+        throw 'Missing interrupted payment at the four-record loss.'
+    }
+    $request = $Matches[1]
+    $current = $Matches[2] -split ','
+    if ($current[0] -eq $current[1]) { throw 'Repeated token before retry.' }
+    foreach ($token in $current) {
+        if (@($authority -cmatch "^\[Third\] drop owner=$player seq=$receipt index=\d+ token=$token$").Count -ne 1) {
+            throw 'Unexpected unaffected equipment at interruption.'
+        }
+    }
+    foreach ($token in $tokens.Values) {
+        if ($token -in $current) { throw "Unexpected current token $token before retry." }
+    }
+    if ($payments[1] -cne "[Burst] paid owner=$player request=$request balance=50" -or
+        $payments[2] -cne "[Burst] reconciled owner=$player request=$request balance=50") {
+        throw 'Expected one persisted debit for the interrupted request.'
+    }
+    Write-Host "PASS four missing records at $burstSeq and exactly one persisted debit on retry"
+}
 if ($ThirdObserver) {
     & "$PSScriptRoot/VerifyThirdOutfit.ps1" -Logs $logs -Session $session -Sequence $receipt -Stamp $receiptStamp -Owner $player -Tokens $tokens
 }
-Write-Host "PASS $($batches.Count) consecutive native outfits, three missing records, recovered pistol, magazine and hand pair at $receipt"
+$missing = if ($BurstPayment) { 'four' } else { 'three' }
+Write-Host "PASS $($batches.Count) consecutive native outfits, $missing missing records, recovered pistol, magazine and hand pair at $receipt"

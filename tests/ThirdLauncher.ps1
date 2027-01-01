@@ -11,6 +11,7 @@ function Assert-ThirdLaunch {
         RETUBED_COOP_TRIAL_REPAIR = '3'
         RETUBED_COOP_TRIAL_OUTFIT_LOSS = '1'
     }
+    if ($env:RETUBED_COOP_TRIAL_BURST_PAYMENT -eq '1') { $expected.RETUBED_COOP_TRIAL_BURST_PAYMENT = '1' }
     if ($Role -ne 'Host') {
         $expected.RETUBED_COOP_TRIAL_SWITCH = '0' # Parent Start-Hub sets the switch explicitly.
         $expected.RETUBED_COOP_TRIAL_THIRD = "$Id"

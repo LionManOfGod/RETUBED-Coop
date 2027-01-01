@@ -49,6 +49,8 @@ namespace RetubedCoop
             retryAt = now + 100;
         }
 
+        partial void InterruptPayment(ulong id,uint machine,uint sequence,ref bool drop);
+
         private bool ReceiveWithdrawal(IPEndPoint source, int length, long now)
         {
             if (Sandbox || host != null || !PosePacket.ReadHeader(incoming, length, session, room, 13, withdrawal.Length,
@@ -66,6 +68,9 @@ namespace RetubedCoop
                 now - track.ReceivedAt > 250 || (track.LastWithdrawal.HasValue &&
                 (unchecked((int)(sequence - track.LastWithdrawal.Value)) <= 0 ||
                 now - track.WithdrewAt < 400))) return false;
+            bool drop = false;
+            InterruptPayment(id,machine,sequence,ref drop);
+            if (drop) return false;
             // Consume the sequence even on denial so retries cannot pay after revival.
             track.LastWithdrawal = sequence;
             if (!track.AllowsInput(stamp, PosePacket.Read(incoming, 48)) || !CanInteract(id)) return false;

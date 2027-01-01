@@ -1602,7 +1602,7 @@ namespace RetubedCoop
                     {
                         if (third != null)
                         {
-                            if (!third.StartPause(appearance,shared,now)) return;
+                            if (!third.StartPause(appearance,shared,now,wallets)) return;
                         }
                         else if (guest && DisconnectTrial) appearance.DrawTetherTrial();
                         pauseAt = now + 1000;
@@ -1684,6 +1684,7 @@ namespace RetubedCoop
                     {
                         storage.VerifyInternalMagazineStash(items,player.Head.position,shared);
                         storage.VerifyHost(items,player.Head.position);
+                        if (third != null) session.VerifyBurst(wallets);
                     }
                     if (session.Playing) Logger.LogInfo("PASS campaign layout agreement and facility tracking");
                     if (session.Playing && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_HUB_EXIT") == "1")

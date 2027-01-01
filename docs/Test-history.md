@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Payment during four missing equipment records
+
+N1.07 passed on 2027-01-01 with `./tests/OutfitLoss.ps1 -ThirdObserver -BurstPayment`. Host 092220, guest 092233 and observer 092245 each loaded one 0.57.1 plugin at 1.83 m with zero exceptions or crashes. DLL SHA256 `198D1E644C5445BEF5EA39392F2EFCCC016C8114D0AA0E9F9C80710C555B6C68`. The first run at 091951 failed the host storage check because the funding fixture reused its deposit ID. The rerun used independent IDs.
+
+Both outfit copies were missing at 141 and 142. Three personal records were omitted at 143 and four at 144 and 145. At 144 only tokens 5 and 8 were current. The host dropped withdrawal 1 before recording the sequence. The ordinary retry debited the guest from 100 to 50 once. The saved account reopened at 50 immediately and again after reconnect. The test uses a synthetic outlet with the campaign wallet and real network request. Physical cash delivery is separate.
+
+The receipt at 152 covered tokens 5 through 10 including the loaded pistol, spare magazine and hand pair. The guest kept only the offline coin. The observer saw removal of six personal items and four worn slots at 152 and a fresh return at 156. The belt released at 30 seconds. Replaying the same logs and both observer evidence scripts passed.
+
 ## Fresh process at native startup speed
 
 N1.10 passed on 2027-01-01 with `./tests/GuestRestart.ps1 -ColdReturn -Stacks -PrivateGrid -ParkedReward`. Native startup host 091022, original guest 091034 and replacement 091116 measured 21,695 ms. The original guest closed before the new process started. The reader used the game's native frame limit (-1, vSync 0), with all presentation waits unchanged. The separate `-ShortSlides` control, host 091150, original 091202 and reader 091244, took 24,686 ms with the lab's 45 FPS cap and shortened waits. Those timings have different frame limits and cannot isolate the effect of the waits.

@@ -49,7 +49,7 @@ namespace RetubedCoop
         private static Interactable PersonalHand(InteractionHand hand) =>
             hand.IsHoldingSomething ? SharedItems.Primary(hand.HoldingInteractable) : null;
 
-        private void PublishPersonal(PoseSession session, LevelRecycler recycler)
+        private void PublishPersonal(PoseSession session, LevelRecycler recycler, long now)
         {
             // EquipDisconnectTrial is restricted to the disposable campaign.
             // The right-hand pair is created one second before the pause.
@@ -68,6 +68,11 @@ namespace RetubedCoop
             // magazine. Restore the backup one update before the missing coin.
             bool backup = !lossActive || lossBatch > 2;
             if (backup) session.PublishOutfitBackup(look);
+            if (lossActive && lossBatch == 4 && session.BurstPayment)
+            {
+                if (!session.Withdraw(uint.MaxValue,50,now)) throw new InvalidOperationException("Burst withdrawal refused.");
+                Debug.Log($"[Burst] submitted seq={look.Sequence[0]} balance={session.LocalBalance}");
+            }
             if (lossActive)
                 Debug.Log($"[OutfitLoss] batch={lossBatch} seq={look.Sequence[0]} primary=False backup={backup}");
         }
@@ -128,6 +133,8 @@ namespace RetubedCoop
                 role = item == trialWeapon ? "pistol" : item == trialPackMag ? "mag" :
                     item == firstCoin.interactable ? "first" : item == secondCoin.interactable ? "second" : null;
                 if (role == "first" && lossBatch <= 3) omit = true;
+                if (session.BurstPayment && lossBatch >= 4 && lossBatch <= 5 &&
+                    (role == "first" || role == "second")) omit = true;
             }
             if (omit && trialPackMag == item && !loggedPackOmission)
             {

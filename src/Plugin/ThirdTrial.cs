@@ -50,6 +50,7 @@ namespace RetubedCoop
         private ThirdTrial(PoseSession session,string role,string key)
         {
             this.session = session;
+            session.BurstPayment = role != "Observer" && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_BURST_PAYMENT") == "1";
             this.role = role;
             var profile = new DirectoryInfo(Environment.GetEnvironmentVariable("RETUBED_COOP_DATA"));
             var lab = profile.Parent.Parent.Parent;
@@ -107,7 +108,7 @@ namespace RetubedCoop
         internal void Depart() =>
             Debug.Log($"[Third] Roster host={authority} guest={Actor} observer={viewer}");
 
-        internal bool StartPause(AvatarSource appearance, SharedItems shared, long now)
+        internal bool StartPause(AvatarSource appearance, SharedItems shared, long now, Wallets wallets)
         {
             if (!Roster()) return false;
             if (armedAt == 0) armedAt = now;
@@ -116,6 +117,7 @@ namespace RetubedCoop
                 if (!BeltArmed)
                 {
                     shared.CheckDisconnect(now,Actor);
+                    session.FundBurst(Actor,wallets);
                     BeltArmed = true;
                     Publish("belt");
                 }
@@ -125,9 +127,11 @@ namespace RetubedCoop
             if (!stacked)
             {
                 if (Read("Host.belt") != authority || Read("Observer.ready") != viewer) return false;
+                if (session.BurstPayment && session.LocalBalance != 100) return false;
                 appearance.DrawTetherTrial();
                 stacked = true;
             }
+            if (session.BurstPayment && session.LocalBalance != 50) return false;
             return Read("Host.stack") == authority && Read("Observer.stack") == viewer;
         }
 

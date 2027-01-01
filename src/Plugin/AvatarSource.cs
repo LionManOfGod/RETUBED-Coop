@@ -407,7 +407,7 @@ namespace RetubedCoop
                 AppendLoose();
                 session.PublishLook(look, 0, omitDirect: trialWeapon &&
                     System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REPAIR") == "3");
-                if (session.Playing && session.HostEndpoint != null) PublishPersonal(session, recycler);
+                if (session.Playing && session.HostEndpoint != null) PublishPersonal(session, recycler, now);
             }
             if (now < handsAt) return;
             handsAt = now + 60;
