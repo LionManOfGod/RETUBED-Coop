@@ -206,53 +206,109 @@ static partial class Program
         Check(!guest.Lend(Guid.NewGuid(), new byte[PoseSession.MaxLoan+1]) && !host.Lend(Guid.NewGuid(), new byte[4]), "offer limits");
     }
 
-    // In a facility the item moves to whoever holds it, and is never in two places.
     static void LoadoutTest()
     {
-        var bind = new IPEndPoint(IPAddress.Loopback, 0);
-        var room = Guid.NewGuid();
-        using var host = new PoseSession(room, 1, bind) { CampaignEnabled = true };
-        using var guest = new PoseSession(room, 1, bind, host.LocalEndpoint) { CampaignEnabled = true };
-        var wallets = new Wallets();
-        int charges = 0;
-        host.ChargeLoadout = (player, loadout, price) =>
-        {
-            Check(player == guest.LocalId && loadout == 9, "loadout request");
-            charges++;
-            return price == 30 && wallets.Withdraw(player, price, () => true);
-        };
-        uint sequence = 0;
-        long now = 0;
-        void Step(bool answers = true)
-        {
-            now += 50;
-            guest.Publish(Frame(++sequence, (uint)now));
-            guest.Pump(now);
-            Thread.Sleep(2);
-            host.Publish(Frame(sequence, (uint)now));
-            host.Pump(now);
-            Thread.Sleep(2);
-            if (answers) guest.Pump(now); else Drain(guest);
-        }
-        Step(); Step();
-        Check(wallets.Deposit(guest.LocalId, 1, 50), "guest money");
-        host.PublishBalances(wallets);
-        Step();
-        Check(guest.LocalBalance == 50 && !guest.AskLoadout(9, 30, now), "no loadout sale before the run");
-        host.StartCampaign(501, now);
-        for (int i = 0; i < 100 && !guest.CampaignSeed.HasValue; i++) Step();
-        Check(!guest.AskLoadout(9, 51, now) && guest.AskLoadout(9, 30, now), "a guest cannot spend more than it has");
-        // Lost answers must not charge twice.
-        for (int i = 0; i < 12; i++) Step(false);
-        Check(charges == 1 && guest.LoadoutPaid == null, $"charged once while answers are lost, charges={charges} paid={guest.LoadoutPaid} stage={host.StageNumber} seeds={host.CampaignSeed}/{guest.CampaignSeed}");
-        for (int i = 0; i < 40 && guest.LoadoutPaid == null; i++) Step();
-        Check(guest.LoadoutPaid == true && charges == 1 && wallets.Balance(guest.LocalId) == 20, "guest pays once");
-        // A second loadout in the same run is refused without touching the money.
-        Check(guest.AskLoadout(8, 10, now), "second request");
-        for (int i = 0; i < 40 && guest.LoadoutPaid == null; i++) Step();
-        Check(guest.LoadoutPaid == false && charges == 1 && wallets.Balance(guest.LocalId) == 20, "one loadout per run");
+        foreach (var outcome in new[] { "enter","timeout","wrong-layout","drop","dispose","denied","no-entry" })
+            GuestKitSale(outcome);
+        Console.WriteLine("PASS guest loadout retries, first entry, failed load, free fallback and durable cancellation");
     }
 
+    static void GuestKitSale(string outcome)
+    {
+        var bind = new IPEndPoint(IPAddress.Loopback,0);
+        var room = Guid.NewGuid();
+        var profile = Guid.NewGuid();
+        var temp = Directory.CreateTempSubdirectory("coop-guest-kit-");
+        try
+        {
+            var wallets = new Wallets();
+            var account = new CampaignAccount(temp.FullName,profile);
+            account.Save(50);
+            int Saved() => new CampaignAccount(temp.FullName,profile).Balance;
+            int requests = 0, commits = 0;
+            ulong player;
+            using (var host = new PoseSession(room,1,bind) { CampaignEnabled = true })
+            using (var guest = new PoseSession(room,1,bind,host.LocalEndpoint) { CampaignEnabled = true })
+            {
+                player = guest.LocalId;
+                wallets.Bind(player,account);
+                host.LoadoutWallets = wallets;
+                host.ValidLoadoutPrice = (loadout,price) =>
+                {
+                    requests++;
+                    return loadout == 9 && price == 30;
+                };
+                host.GuestKitCommitted = (id,loadout) =>
+                {
+                    Check(id == player && loadout == 9,"correct guest kit");
+                    commits++;
+                };
+                uint sequence = 0;
+                long now = 0;
+                void Step(bool answers = true, bool pose = false)
+                {
+                    now += 50;
+                    ++sequence;
+                    if (pose || !guest.CampaignSeed.HasValue) guest.Publish(Frame(sequence,(uint)now));
+                    guest.Pump(now);
+                    Thread.Sleep(2);
+                    host.Publish(Frame(sequence,(uint)now));
+                    host.Pump(now);
+                    Thread.Sleep(2);
+                    if (answers) guest.Pump(now); else Drain(guest);
+                }
+                Step(); Step();
+                host.PublishBalances(wallets);
+                Step();
+                Check(guest.LocalBalance == 50 && !guest.AskLoadout(9,30,now),"no kit sale before travel");
+                host.StartCampaign(501,now);
+                for (int i=0;i<100 && !guest.CampaignSeed.HasValue;i++) Step();
+                Check(!guest.AskLoadout(9,51,now) && guest.AskLoadout(9,outcome=="denied" ? 10 : 30,now),
+                    "guest requests kit with enough funds");
+                for (int i=0;i<12;i++) Step(false);
+                Check(requests == 1 && guest.LoadoutPaid == null && commits == 0 && Saved() == 50 &&
+                    wallets.Balance(player) == (outcome == "denied" ? 50 : 20),"lost replies leave the saved balance intact");
+                if (outcome != "timeout")
+                {
+                    for (int i=0;i<40 && guest.LoadoutPaid == null;i++) Step();
+                    Check(guest.LoadoutPaid == (outcome != "denied") && requests == 1,"guest receives original answer");
+                }
+                guest.CloseLoadout();
+                Check(guest.Guard.Pay(30,now) == 0,"no authorization before play");
+                if (outcome == "drop")
+                {
+                    host.ConfirmLayout(5);
+                    host.Pump(now+500);
+                    host.Pump(now+32000);
+                    Check(host.DroppedLoaders == 1 && host.Playing && wallets.Balance(player) == 50,"dropped loader refunded");
+                }
+                else if (outcome != "dispose")
+                {
+                    guest.ConfirmLayout(outcome == "wrong-layout" ? 6u : 5u);
+                    host.ConfirmLayout(5);
+                    for (int i=0;i<60 && !guest.Playing && !guest.TravelFailed;i++) Step();
+                    Check(host.TravelFailed == (outcome == "wrong-layout") && guest.Playing == !host.TravelFailed,
+                        "layout decided "+outcome);
+                    Check(commits == 0 && Saved() == 50,"no durable charge until entry");
+                    Check(!guest.AskLoadout(8,10,now),"cannot change kit after loading");
+                    if (outcome != "no-entry")
+                    {
+                        for (int i=0;i<12;i++) Step(pose:true);
+                        int price = outcome == "enter" ? 30 : 0;
+                        Check(guest.Guard.Pay(60,now) == price && guest.Guard.Pay(60,now) == 0,"save authorizes only the accepted charge");
+                        Check(commits == (price==0 ? 0 : 1) && wallets.Balance(player) == 50-price && Saved() == 50-price,
+                            "repeated poses and cancellation "+outcome);
+                    }
+                }
+            }
+            int expected = outcome == "enter" ? 20 : 50;
+            Check(wallets.Balance(player) == expected && Saved() == expected && !wallets.Commit(player),
+                "no lingering hold after "+outcome);
+        }
+        finally { temp.Delete(true); }
+    }
+
+    // In a facility the item moves to whoever holds it, and is never in two places.
     static void HandoverTest()
     {
         var bind = new IPEndPoint(IPAddress.Loopback, 0);

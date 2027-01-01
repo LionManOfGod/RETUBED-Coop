@@ -2,6 +2,18 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Loadout cancellation and guest restart
+
+On 2027-01-01 the offline kits suite checked reservation, timeout, denial, disconnect, disposal, rejected layout and missing entry. A UDP test interrupted the panel before dispatch and retried a paid choice.
+
+Three isolated desktop runs used two profiles. All seven processes loaded Multiplayer once at 1.83 m without top-level errors. The solo guard passed each time.
+
+- 125304 and 125317 selected Maintenance for 1,000 and Noisemaker for 2,000. The guest received ten items and the host recorded one guest charge with zero remaining on disk.
+- 125514 and 125527 lost all 72 approval replies. The guest received Scavenger with 20 rolled items and kept all 2,000 credits.
+- 125751, 125803 and 125914 ran GuestRestart with KeepEquipment and PaidKit. The first guest entered with ten Noisemaker items. The replacement process retained equipment and received no second kit. One charge left 2,000 of 4,000 credits on disk.
+
+These runs cover a guest restart on the same host. A change of host and headset play need separate checks.
+
 ## Co-op 0.57.3 candidate
 
 On 2027-01-01 the compatibility and regression suite passed in 284 seconds before the version bump. On v200609 the packaged DLL ECE19F8D033AF37BD8F385070B48E67325BB718BCAD6DBAE831749286C792A65 passed a paired campaign with different paid loadouts and both blueprint options (123833 / 123846). The lobby PvP run passed CheckOwnSaves -Share in 141 seconds (124004 / 124014). Both pairs loaded 0.57.3 with simulated height 1.83 m, checked all 78 solo entries and exited without exceptions. Installation, rollback and reinstallation on a disposable copy reproduced all 23 files. The release uses a new room fingerprint with Facility Shuffle, so update everyone together. Physical headsets and live matchmaking remain unverified.

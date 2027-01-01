@@ -11,13 +11,39 @@ namespace RetubedCoop
         private readonly byte[] loadoutPacket = new byte[LoadoutAskSize];
         private readonly System.Collections.Generic.Dictionary<ulong, (int Seed, uint Loadout, bool Paid)> loadoutAnswers =
             new System.Collections.Generic.Dictionary<ulong, (int, uint, bool)>();
+        internal bool DropKitRepliesForTrial;
+        internal int LostKitApprovals { get; private set; }
         private uint askedLoadout;
         private int askedPrice;
         private long nextLoadoutAsk;
         // Null while the host has not answered.
         internal bool? LoadoutPaid { get; private set; }
-        internal Func<ulong, uint, int, bool> ChargeLoadout;
-        // What the host picked for this run. Everybody gets that kind.
+        internal Wallets LoadoutWallets;
+        internal Func<uint, int, bool> ValidLoadoutPrice;
+        internal Action<ulong,uint> GuestKitCommitted;
+        private readonly System.Collections.Generic.HashSet<ulong> heldKits = new();
+
+        private void CancelGuestKit(ulong id)
+        {
+            if (heldKits.Remove(id)) LoadoutWallets.Cancel(id);
+        }
+
+        internal void CancelGuestKits()
+        {
+            foreach (ulong id in heldKits) LoadoutWallets.Cancel(id);
+            heldKits.Clear();
+        }
+
+        // An accepted gameplay pose proves this player reached the facility.
+        // Layout agreement alone does not mean the Play reply reached them.
+        private void EnterWithKit(ulong id)
+        {
+            if (!heldKits.Contains(id)) return;
+            if (!LoadoutWallets.Commit(id)) throw new InvalidOperationException("Guest loadout reservation missing.");
+            heldKits.Remove(id);
+            GuestKitCommitted?.Invoke(id,loadoutAnswers[id].Loadout);
+        }
+        // Legacy queries about the leader's choice do not make a purchase.
         internal Func<uint> PickedLoadout;
         internal uint HostLoadout { get; private set; }
         private long nextPickAsk;
@@ -36,13 +62,12 @@ namespace RetubedCoop
 
         internal bool AskLoadout(uint loadout, int price, long now)
         {
-            if (host == null || !CampaignSeed.HasValue || loadout == 0 || price <= 0 || price > LocalBalance) return false;
+            if (host == null || !CampaignSeed.HasValue || StageNumber != 0 || Sandbox || Playing || TravelFailed || layout != 0 ||
+                askedLoadout != 0 || LoadoutPaid.HasValue || loadout == 0 || price <= 0 || price > LocalBalance) return false;
             askedLoadout = loadout;
             askedPrice = price;
             nextLoadoutAsk = now;
             LoadoutPaid = null;
-            // The charge reaches this player's save after the level has loaded.
-            Guard.Ask(price, now, 300000);
             return true;
         }
 
@@ -82,9 +107,17 @@ namespace RetubedCoop
                 if (unchecked((int)PosePacket.Read(incoming, 32)) != seed || loadout == 0 || price == 0 || price > int.MaxValue) return false;
                 if (!loadoutAnswers.TryGetValue(player, out var answer) || answer.Seed != seed)
                 {
-                    if (StageNumber != 0) return false;
-                    answer = (seed, loadout, ChargeLoadout?.Invoke(player, loadout, (int)price) == true);
+                    if (StageNumber != 0 || Playing || TravelFailed || layouts.ContainsKey(player)) return false;
+                    bool held = ValidLoadoutPrice?.Invoke(loadout,(int)price) == true &&
+                        LoadoutWallets?.Reserve(player,(int)price) == true;
+                    if (held) heldKits.Add(player);
+                    answer = (seed,loadout,held);
                     loadoutAnswers[player] = answer;
+                }
+                if (DropKitRepliesForTrial && answer.Paid && answer.Loadout == loadout)
+                {
+                    LostKitApprovals++;
+                    return true;
                 }
                 WriteLoadout(74, player, seed, loadout, answer.Paid && answer.Loadout == loadout ? 1 : 0, route);
                 return true;
@@ -96,7 +129,7 @@ namespace RetubedCoop
                 if (pickSeed == seed && HostLoadout == 0) HostLoadout = PosePacket.Read(incoming, 36);
                 return HostLoadout != 0;
             }
-            if (askedLoadout == 0 ||
+            if (layout != 0 || Playing || TravelFailed || askedLoadout == 0 ||
                 PosePacket.Read(incoming, 36) != askedLoadout || PosePacket.Read(incoming, 40) > 1) return false;
             LoadoutPaid ??= PosePacket.Read(incoming, 40) == 1;
             return true;

@@ -868,7 +868,7 @@ try {
                 Write-Host "PASS matching blueprint stock and chip locks $chipCase"
             }
             $kitCase = $env:RETUBED_COOP_TRIAL_LOADOUT
-            if ($kitCase -in '1','short','default') {
+            if ($kitCase -in '1','short','default','lost') {
                 $hostKit = Get-Content -LiteralPath $log.FullName -Raw
                 $guestKit = Get-Content -LiteralPath $peer.FullName -Raw
                 if (!$hostKit.Contains('PASS paid campaign start and unchanged solo balance') -or
@@ -877,13 +877,24 @@ try {
                 }
                 $picked = $guestKit.Contains('Selected FLoadout_3_Noisemaker locally.')
                 if ($kitCase -eq '1') {
-                    if (!$picked -or !$guestKit.Contains('PASS guest paid 2000 of 2000 for FLoadout_3_Noisemaker') -or
+                    if (!$picked -or [regex]::Matches($hostKit,'\[Loadout\] Guest entered with paid kit [A-F0-9]{8}\. Balance=0\b').Count -ne 1 -or
+                        !$guestKit.Contains('PASS guest reserved 2000 of 2000 for FLoadout_3_Noisemaker') -or
                         $guestKit -notmatch 'PASS guest started with [1-9][0-9]* items of FLoadout_3_Noisemaker') {
                         throw 'Guest paid kit verification failed.'
                     }
+                } elseif ($kitCase -eq 'lost') {
+                    $accounts = @(Get-ChildItem -LiteralPath "$project/build/lab/PairHost/profiles/$Session/coop/slot-$CampaignSlot/guests" -Filter '*.account' -File)
+                    if (!$picked -or $accounts.Count -ne 1 -or [BitConverter]::ToInt32([IO.File]::ReadAllBytes($accounts[0].FullName),20) -ne 2000 -or
+                        $hostKit -notmatch 'PASS lost approvals=\d+ guest balance=2000' -or
+                        $hostKit -match '\[Loadout\] Guest entered with paid kit ' -or
+                        !$guestKit.Contains('PASS unanswered purchase fell back to Scavenger.') -or
+                        $guestKit -notmatch 'PASS guest started with [1-9][0-9]* items of FLoadout_0_Scavenger') {
+                        throw 'Missing fallback or saved balance after unanswered kit purchase.'
+                    }
+                    Write-Host 'PASS unanswered kit fallback and unchanged saved guest balance'
                 } elseif ($picked -ne ($kitCase -eq 'short') -or
                     ($picked -and !$guestKit.Contains('Cannot pay 2000')) -or
-                    $hostKit -match '\[Loadout\] Player=.* paid ' -or
+                    $hostKit -match '\[Loadout\] Guest entered with paid kit ' -or
                     $guestKit -notmatch 'PASS guest started with [1-9][0-9]* items of FLoadout_0_Scavenger') {
                     throw 'Guest Scavenger fallback verification failed.'
                 }

@@ -617,7 +617,11 @@ namespace RetubedCoop
             }
             if (host == null)
             {
-                if (Playing) entered.Add(id);
+                if (Playing && !entered.Contains(id))
+                {
+                    EnterWithKit(id);
+                    entered.Add(id);
+                }
                 RelayVisiblePose(packet,length);
             }
             return true;
@@ -625,6 +629,7 @@ namespace RetubedCoop
 
         public void Dispose()
         {
+            CancelGuestKits();
             AssignmentResult = null;
             ClearConversation();
             Flush();

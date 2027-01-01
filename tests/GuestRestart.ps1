@@ -1,6 +1,9 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$Downed, [ValidatePattern('^player_\d{8}_\d{6}\.log$')][string]$RejectedLayout, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradeHand, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [switch]$BeforeCredit, [switch]$BlockedTube, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture)
+param([datetime]$VerifySince, [switch]$Downed, [ValidatePattern('^player_\d{8}_\d{6}\.log$')][string]$RejectedLayout, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradeHand, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [switch]$BeforeCredit, [switch]$BlockedTube, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture, [switch]$PaidKit)
 $ErrorActionPreference = 'Stop'
+if ($PaidKit -and (!$KeepEquipment -or $SecondFacility -or $VerifySince -or $Stacks -or $HandStacks -or $OfflineHost -or $ColdReturn)) {
+    throw 'Use -PaidKit with -KeepEquipment on a fresh first level.'
+}
 if ($Downed -and (!$VerifySince -or !$SecondFacility)) { throw "Downed evidence requires a shuffled second facility replay." }
 $project = Split-Path -Parent $PSScriptRoot
 if ($null -ne $TradeResult -and $TradeResult.Count -ne 0) { throw 'Supply an empty trade result table for each run.' }
@@ -82,6 +85,7 @@ $variables = @{
     RETUBED_COOP_TRIAL_MENU = '0'
     RETUBED_COOP_TRIAL_REJOIN_GRID = [int]$PrivateGrid.IsPresent
     RETUBED_COOP_TRIAL_KEEP = [int]$KeepEquipment.IsPresent
+    RETUBED_COOP_TRIAL_LOADOUT = $(if ($PaidKit) { "restart" } else { "0" })
     RETUBED_COOP_TRIAL_SEED = '-2000510018'
     RETUBED_COOP_TRIAL_GUN_GRID = '1'
     RETUBED_COOP_TRIAL_DISCONNECT = '1'
@@ -507,6 +511,22 @@ try {
         if (!(Select-String -LiteralPath $logs[$i].FullName -SimpleMatch $required[$i] -Quiet)) {
             throw "Missing $($required[$i]) in $($logs[$i].Name)"
         }
+    }
+    if ($PaidKit) {
+        $server = Get-Content -LiteralPath $logs[0].FullName
+        $writer = Get-Content -LiteralPath $logs[1].FullName
+        $reader = Get-Content -LiteralPath $logs[2].FullName
+        $accounts = @(Get-ChildItem -LiteralPath "$project/build/lab/PairHost/profiles/$original/coop/slot-1/guests" -Filter '*.account' -File)
+        if ($accounts.Count -ne 1 -or [BitConverter]::ToInt32([IO.File]::ReadAllBytes($accounts[0].FullName),20) -ne 2000 -or
+            @($server -cmatch '^\[Loadout\] Guest entered with paid kit ').Count -ne 1 -or
+            !($server -cmatch '^\[Loadout\] Guest entered with paid kit [0-9A-F]{8}\. Balance=2000$') -or
+            !($writer -cmatch '^\[Loadout\] PASS guest reserved 2000 of 4000 for FLoadout_3_Noisemaker$') -or
+            @($writer -cmatch '^\[Loadout\] PASS guest started with [1-9]\d* items of FLoadout_3_Noisemaker$').Count -ne 1 -or
+            ($reader -cmatch '^\[Loadout\] (PASS guest (reserved|started)|Selected )') -or
+            @($reader -cmatch '^\[Loadout\] PASS returning player spawned without a second kit\.$').Count -ne 1) {
+            throw 'Paid guest restart did not prove a single starting kit and a single debit.'
+        }
+        Write-Host 'PASS one paid guest kit and one saved debit across process replacement.'
     }
     $targetProof = if ($Downed) { 'PASS downed guest excluded after reconnect.' } else { 'PASS only a fresh sighting targets the reconnected guest.' }
     foreach ($proof in 'PASS parked guest excluded from threat memory.', $targetProof) {

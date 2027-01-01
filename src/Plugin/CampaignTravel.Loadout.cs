@@ -18,7 +18,7 @@ namespace RetubedCoop
         private int displayedBalance = -1;
         private bool PaidTrial => LoadoutTrial && !client;
         private readonly string kitTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOADOUT");
-        private bool LoadoutTrial => smoke && kitTrial is "1" or "default" or "short";
+        private bool LoadoutTrial => smoke && kitTrial is "1" or "default" or "short" or "lost" or "restart";
 
         private void PatchLoadout()
         {
@@ -143,6 +143,14 @@ namespace RetubedCoop
         // Balances do not arrive while a guest is loading.
         private void PublishSales(long now)
         {
+            if (network.DropKitRepliesForTrial && network.Tracks.Count == 1)
+            {
+                var id = network.Tracks.Keys.Single();
+                if (network.LostKitApprovals < 2 || wallets.Balance(id) != 2000)
+                    throw new InvalidOperationException("Unanswered kit purchase did not release its hold.");
+                Debug.Log($"[Loadout] PASS lost approvals={network.LostKitApprovals} guest balance={wallets.Balance(id)}");
+                network.DropKitRepliesForTrial = false;
+            }
             if (!soldLoadout || now < soldNext) return;
             if (soldUntil == 0) soldUntil = now + 5000;
             soldNext = now + 500;
@@ -162,13 +170,15 @@ namespace RetubedCoop
             .Single(x => x.RefId.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign");
 
         // Host: the price comes from the host's own copy of the loadout.
-        private bool ChargeLoadout(ulong player, uint id, int price)
+        private static bool ValidLoadoutPrice(uint id, int price) =>
+            CampaignMode().GetLoadouts().Select(x => x.GetAsset())
+                .Any(item => item && LoadoutId(item) == id && Price(item,CampaignMode()) == price);
+
+        private void GuestKitCommitted(ulong player,uint id)
         {
-            var item = ContentLoadManager.GetAssetsOfType<FacilityLoadout>().FirstOrDefault(x => x && LoadoutId(x) == id);
-            if (!item || Price(item, CampaignMode()) != price || !wallets.Withdraw(player, price, () => true)) return false;
             soldLoadout = true;
-            Debug.Log($"[Loadout] Player={player} paid {price} for {item.name}");
-            return true;
+            soldNext = soldUntil = 0;
+            Debug.Log($"[Loadout] Guest entered with paid kit {id:X8}. Balance={wallets.Balance(player)}");
         }
 
         // Every player rolls items of their own from their selected kit.
@@ -214,16 +224,21 @@ namespace RetubedCoop
                 ownLoadout = picked;
                 if (price > 0) loadoutUntil = now + 8000;
             }
-            if (loadoutUntil <= now && network.LoadoutPaid == null && ownLoadout && Price(ownLoadout, CampaignMode()) > 0) ownLoadout = Scavenger(CampaignMode());
             if (loadoutUntil > now && network.LoadoutPaid == null) return true;
-            if (loadoutUntil > now && network.LoadoutPaid == false) ownLoadout = Scavenger(CampaignMode());
+            if (network.LoadoutPaid != true && ownLoadout && Price(ownLoadout,CampaignMode()) > 0)
+                ownLoadout = Scavenger(CampaignMode());
             network.CloseLoadout();
             Debug.Log($"[Loadout] Guest takes {(ownLoadout ? ownLoadout.name : "the free loadout")} paid={network.LoadoutPaid == true}");
             if (LoadoutTrial)
             {
+                if (kitTrial == "lost" && soloBefore == 2000 && ownLoadout == Scavenger(CampaignMode()) && network.LoadoutPaid == null)
+                {
+                    Debug.Log("[Loadout] PASS unanswered purchase fell back to Scavenger.");
+                    return false;
+                }
                 if (kitTrial == "default" && ownLoadout == Scavenger(CampaignMode()) && network.LoadoutPaid == null) return false;
                 if (!ownLoadout || network.LoadoutPaid != true) throw new InvalidOperationException("The guest could not pay for its loadout.");
-                Debug.Log($"[Loadout] PASS guest paid {ownLoadout.cost} of {soloBefore} for {ownLoadout.name}");
+                Debug.Log($"[Loadout] PASS guest reserved {ownLoadout.cost} of {soloBefore} for {ownLoadout.name}");
             }
             return false;
         }
@@ -349,7 +364,9 @@ namespace RetubedCoop
                 !start.activeSelf || label.text != item.cost.ToString("N0"))
                 throw new InvalidOperationException("Loadout price check failed.");
             uint gift = uint.MaxValue - 20;
-            int amount = kitTrial == "1" ? offers.Last().cost : item.cost;
+            network.DropKitRepliesForTrial = kitTrial == "lost" && FieldVendos.TrialProfile("Host");
+            int amount = kitTrial == "restart" ? 2 * offers.Last().cost :
+                kitTrial is "1" or "lost" ? offers.Last().cost : item.cost;
             if (kitTrial != "short") foreach (ulong player in network.Tracks.Keys)
                 if (!wallets.Deposit(player,gift--,amount)) throw new InvalidOperationException("Guest funding failed.");
             network.PublishBalances(wallets);

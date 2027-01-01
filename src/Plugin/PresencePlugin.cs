@@ -437,6 +437,7 @@ namespace RetubedCoop
             if (CampaignTravel.ShuffleAssembly is System.Reflection.Assembly shuffle)
                 identity += "/Shuffle/PartyChips1/" + shuffle.ManifestModule.ModuleVersionId;
             if (menuShops) identity += "/HostShops";
+            identity += "/KitHold1"; // Paid guests confirm their choice with the layout.
             identity += "/KeepFacility1"; // Earlier hosts expect every survivor to reload.
             uint build = RoomBrowser.Build(identity, game);
             if (saidBuild == build) return build;

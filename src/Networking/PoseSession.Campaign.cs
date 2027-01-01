@@ -8,7 +8,7 @@ namespace RetubedCoop
     {
         // Each transition uses the previous room for control and a fresh room for gameplay.
         private const int TravelSize = 48;
-        private enum Travel : uint { Load = 1, Ready, Play, Reject, Loading }
+        private enum Travel : uint { Load = 1, Ready, Play, Reject, Loading, ReadyWithKit }
         // Only Load carries stage eligibility. Options describe the entire route.
         // Bits 0..4 are Canned, Starter, Pocket, Fashion and Hoarding Meat.
         public const uint RoomEligibilityMask = 0x1fu;
@@ -152,6 +152,7 @@ namespace RetubedCoop
         private void Advance(long now, uint handle, uint eligibility = 0)
         {
             RemoveAbsentAtExit(now);
+            CancelGuestKits();
             TravelExit = handle;
             triedExit.Clear();
             Playing = false;
@@ -245,7 +246,7 @@ namespace RetubedCoop
             uint eligibility = control >> EligibilityShift;
             var phase = (Travel)(control & 0xffu);
             if (!ValidStageValue(eligibility) ||
-                (uint)phase < (uint)Travel.Load || (uint)phase > (uint)Travel.Loading ||
+                (uint)phase < (uint)Travel.Load || (uint)phase > (uint)Travel.ReadyWithKit ||
                 (eligibility != 0 && phase != Travel.Load)) return false;
             bool loading = CampaignSeed.HasValue && !Playing;
             // A guest may have sent Ready and missed every Play before the host left.
@@ -295,13 +296,21 @@ namespace RetubedCoop
                 if (!CampaignSeed.HasValue || TravelFailed) return false;
                 if (phase == Travel.Reject && !Playing) { TravelFailed = true; return true; }
                 if (phase != Travel.Play || layout == 0 || fingerprint != layout) return false;
+                if (!Playing && StageNumber == 0 && LoadoutPaid == true) Guard.Ask(askedPrice,now,300000);
                 Playing = true;
                 return true;
             }
             if (!party.TryGetValue(id, out var endpoint) || !endpoint.Equals(source)) return false;
             if (phase == Travel.Loading) { loadingHeard[id] = now; return true; }
-            if (phase != Travel.Ready || fingerprint == 0) return false;
+            if (phase is not (Travel.Ready or Travel.ReadyWithKit) || fingerprint == 0) return false;
             if (layouts.TryGetValue(id, out uint prior)) return prior == fingerprint;
+            // A timed-out or denied sale uses the free kit. Repeat the choice
+            // with every Ready so a missing approval never turns into a debit.
+            if (phase == Travel.ReadyWithKit)
+            {
+                if (StageNumber != 0 || !heldKits.Contains(id)) return false;
+            }
+            else CancelGuestKit(id);
             layouts.Add(id, fingerprint);
             nextTravel = 0;
             return true;
@@ -336,6 +345,7 @@ namespace RetubedCoop
                 if (now < deadline && now - Math.Max(heard, layoutAt) < LoadingSilenceMs) continue;
                 SendTravel(Travel.Reject, member.Value);
                 party.Remove(member.Key);
+                CancelGuestKit(member.Key);
                 DroppedLoaders++;
             }
         }
@@ -356,7 +366,11 @@ namespace RetubedCoop
             if (!Playing && now >= deadline && (host != null || layout == 0)) TravelFailed = true;
             if (host != null)
             {
-                if (!Playing && !TravelFailed) SendTravel(layout != 0 ? Travel.Ready : Travel.Loading, host);
+                if (!Playing && !TravelFailed)
+                {
+                    var ready = StageNumber == 0 && LoadoutPaid == true ? Travel.ReadyWithKit : Travel.Ready;
+                    SendTravel(layout != 0 ? ready : Travel.Loading, host);
+                }
                 return;
             }
             if (Playing && (entered.Count == party.Count || now >= deadline)) return;
@@ -370,6 +384,7 @@ namespace RetubedCoop
                     Playing = true;
                 }
             }
+            if (TravelFailed) CancelGuestKits();
             foreach (var member in party)
             {
                 if (entered.Contains(member.Key)) continue;

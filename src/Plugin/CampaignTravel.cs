@@ -48,7 +48,9 @@ namespace RetubedCoop
             PatchLoadout();
             PatchBlueprints();
             network.RaidBlueprints = localBlueprints != null;
-            network.ChargeLoadout = ChargeLoadout;
+            network.LoadoutWallets = wallets;
+            network.ValidLoadoutPrice = ValidLoadoutPrice;
+            network.GuestKitCommitted = GuestKitCommitted;
             patch.Patch(AccessTools.Method(typeof(Player),nameof(Player.RestoreHolding)),
                 prefix:new HarmonyMethod(typeof(CampaignTravel),nameof(BeginRestoreGrip)),
                 finalizer:new HarmonyMethod(typeof(CampaignTravel),nameof(EndRestoreGrip)));
@@ -129,6 +131,12 @@ namespace RetubedCoop
                 if (active.Newcomer) Debug.Log($"[Join] Kit for a player who joins partway: {__0?.lootItems?.Count ?? __0?.itemDefs?.Count ?? 0} items.");
             }
             if (active == null || !active.LoadoutTrial || !active.client || active.currentStage != 0) return;
+            if (active.Rejoining != null)
+            {
+                if (active.Newcomer || __0 != null) throw new InvalidOperationException("Returning player received a second kit.");
+                Debug.Log("[Loadout] PASS returning player spawned without a second kit.");
+                return;
+            }
             int count = __0?.lootItems?.Count ?? __0?.itemDefs?.Count ?? 0;
             if (count == 0 || Facility.Run.config.GetLoadout() != active.ownLoadout) throw new InvalidOperationException("The guest did not get its loadout.");
             Debug.Log($"[Loadout] PASS guest started with {count} items of {active.ownLoadout.name}");
@@ -591,6 +599,8 @@ namespace RetubedCoop
             guestKits?.Close();
             CloseOptions();
             Transit?.Detach();
+            network.CancelGuestKits();
+            network.GuestKitCommitted = null;
             if (reservedLoadout) wallets.Cancel(network.LocalId);
             if (!client) network.CaptureRoomEligibility = null;
             if (active == this) active = null;
