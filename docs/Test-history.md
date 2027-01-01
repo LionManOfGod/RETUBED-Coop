@@ -2,6 +2,17 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Active host exit comparison
+
+N1.04 desktop control and forced shutdown passed on 2027-01-01 with DLL SHA256 `548A5D1E5C5A481C34D1C70AABAFBD7883E880FFD026109C5524BECB77D87F86`. Run `./tests/CheckLostHost.ps1` and then `./tests/CheckLostHost.ps1 -Abrupt` separately. All peers loaded the mod and reported simulated height 1.83 m.
+
+| Host and guest logs | Outage | Guest warning | Guest timeout |
+| --- | --- | --- | --- |
+| 084922 and 084935 | Host sends suppressed for 70 seconds. Guest route retry observed and rejected. | 3,021 ms | 60,000 ms |
+| 085305 and 085317 | The watcher confirmed the new profile, executable and creation time before terminating the active facility host. | 3,022 ms | 60,000 ms |
+
+Both guests returned alive to the Hub with the original ticket and Rejoin level offer. Neither received a reward, death, extraction or account change. The solo guard matched 78 entries across both roots. Each host archive failed verification in the opposite mode. The initial abrupt run 085137 timed out before termination because the watcher compared different path separators. The two-PC repeat is open.
+
 ## Blocked guest extraction
 
 C4.10 passed on 2027-01-01 with `./tests/CheckTradeRecovery.ps1 -BlockedTube` and DLL SHA256 `7397D9A6CF1DF97F5FEB92BB3D45159AC8D4CA0A7FF075634FFB78272A9F5A6A`. Disposable host 084019, buyer 084032 and replacement 084116 locked both the ordinary account and extraction stages. The host saved an independent copy in the slot folder. The watcher stopped the host before acknowledgement. Neither guest credit nor a deposit decision was issued. The buyer still had only the original container. The first restored pair 084147 and 084159 recovered the exact held account, retained the previous account as backup and reported a single recovery. The next pair 084228 and 084241 had identical account bytes and no repeat recovery. Both showed the original three-part pistol, unchanged container, receipts and balances of 10 and 20. The original blocked profile still matched after the two reopens. All seven processes loaded the mod at 1.83 m simulated height. The solo guard verified 78 entries in two roots.

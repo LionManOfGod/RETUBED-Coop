@@ -360,7 +360,11 @@ try {
         Write-Host "Store restart $phase $($log.Name)"
         return
     }
-    if ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
+    $abrupt = $Smoke -and $Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_LOST_HOST -ceq "$Session" -and
+        $env:RETUBED_COOP_TRIAL_ABRUPT_HOST -ceq "$Session"
+    if ($abrupt -and !$HostAddress) {
+        if (!$gameExitCode) { throw 'Expected an abnormal exit of the disposable host.' }
+    } elseif ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_LOST_HOST -ceq "$Session") {
@@ -375,7 +379,7 @@ try {
                 $evidence.GuestLog = $peer.FullName
                 $evidence.HostLog = $log.FullName
             }
-            & "$project/tests/VerifyLostHost.ps1" @evidence
+            & "$project/tests/VerifyLostHost.ps1" @evidence -Abrupt:$abrupt
             return
         }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_GIVE -eq 'hidden') {

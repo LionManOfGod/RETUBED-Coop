@@ -72,15 +72,26 @@ namespace RetubedCoop
                 Debug.Log($"[LostHost] Active role={(guest ? "Guest" : "Host")} stage=0 alive=True downed=False");
             }
             if (guest) { RequireLostGuest(); return; }
+            bool abrupt = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_ABRUPT_HOST") == launchId.ToString("D");
             if (lostStarted == 0)
             {
                 if (now-lostActive < 6000 || !session.Tracks.TryGetValue(lostPeer,out var current) ||
                     now-current.ReceivedAt > 300) return;
                 lostAccount = LostAccountHash();
                 Debug.Log("[LostHost] Account sha256=" + lostAccount);
-                session.SuppressHostTrafficForTrial = true;
                 lostStarted = now;
+                if (abrupt)
+                {
+                    Debug.Log("[LostHost] Ready for abrupt host exit");
+                    return;
+                }
+                session.SuppressHostTrafficForTrial = true;
                 Debug.Log("[LostHost] Silence started");
+                return;
+            }
+            if (abrupt)
+            {
+                if (now-lostStarted > 15000) throw new TimeoutException("No disposable host watcher.");
                 return;
             }
             long elapsed = now-lostStarted;
@@ -128,6 +139,9 @@ namespace RetubedCoop
                 recoveryPrompt.HostNoticeVisible || UnityEngine.Object.FindFirstObjectByType<FacilityScoreboard>() ||
                 !lostTicket.SequenceEqual(File.ReadAllBytes(Path.Combine(CampaignFolder(),"guest.ticket"))))
                 throw new InvalidOperationException("Guest return changed local progress or lost the original ticket.");
+            if (message != "Host offline. Retry Rejoin level.")
+                throw new InvalidOperationException("Missing reconnect offer in the Hub.");
+            Debug.Log("[HostLink] PASS original ticket and Rejoin level offered");
             Debug.Log("[LostHost] PASS guest Hub ticket=True deaths=0 extraction=False rewards=0");
             enabled = false;
             StartCoroutine(QuitAfterCleanup());

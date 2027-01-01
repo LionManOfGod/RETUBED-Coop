@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][guid]$Profile,
     [Parameter(Mandatory)][string]$GuestLog,
-    [string]$HostLog
+    [string]$HostLog,
+    [switch]$Abrupt
 )
 $ErrorActionPreference = 'Stop'
 $lab = Join-Path (Split-Path -Parent $PSScriptRoot) 'build/lab'
@@ -28,7 +29,8 @@ function Read-LostHostLog([string]$Role,[string]$Path) {
     $proof = @($lines -match '^\[(Recomp\] user data folder |Scene\] Begin loading new scene |Facility\] Beginning level generation |Campaign\] Generated |LostHost\])|\[Rejoin\] Saved guest return ticket')
     $guestSide = $Role -eq 'Guest'
     $folder = [IO.Path]::GetFullPath("$root/profiles/$Profile")
-    if ($proof.Count -ne (9 + 2 * [int]$guestSide) -or
+    $count = if ($guestSide) { 11 } elseif ($Abrupt) { 8 } else { 9 }
+    if ($proof.Count -ne $count -or
         $proof[0] -ne "[Recomp] user data folder (-recomp-userdata): $folder" -or
         $proof[1] -cne $hub -or $proof[2] -cne $facility -or
         $proof[3] -cne "[Facility] Beginning level generation of $level and seed 1662047190. Weather is extref:///" -or
@@ -45,6 +47,9 @@ function Read-LostHostLog([string]$Role,[string]$Path) {
             $proof[10] -cne '[LostHost] PASS guest Hub ticket=True deaths=0 extraction=False rewards=0') {
             throw 'Invalid lost host guest timeout or Hub result.'
         }
+        if ($Abrupt -and @($lines -ceq '[HostLink] PASS original ticket and Rejoin level offered').Count -ne 1) {
+            throw 'No guest reconnect offer after abrupt exit.'
+        }
         $ticket = Get-Item -LiteralPath "$folder/coop/guest.ticket" -Force
         # The plugin validates the ticket through ForStation. Do not read or print the route key.
         if ($ticket.PSIsContainer -or ($ticket.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
@@ -52,7 +57,12 @@ function Read-LostHostLog([string]$Role,[string]$Path) {
             throw 'Invalid lost host retained ticket.'
         }
     } else {
-        if ($proof[7] -cne '[LostHost] Silence started' -or
+        if ($Abrupt) {
+            if ($proof[7] -cne '[LostHost] Ready for abrupt host exit' -or
+                $proof[6] -cnotmatch '^\[LostHost\] Account sha256=([A-F0-9]{64})$') {
+                throw 'Invalid abrupt host exit or missing account baseline.'
+            }
+        } elseif ($proof[7] -cne '[LostHost] Silence started' -or
             $proof[8] -cnotmatch '^\[LostHost\] PASS host silent ms=([1-9]\d{4,5}) guests=1 retry=True accepted=False$' -or
             [int]$Matches[1] -lt 70000 -or [int]$Matches[1] -ge 120000 -or
             $proof[6] -cnotmatch '^\[LostHost\] Account sha256=([A-F0-9]{64})$') {
