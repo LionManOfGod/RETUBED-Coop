@@ -164,6 +164,12 @@ namespace RetubedCoop
             }
             var fresh = new Threat();
             fresh.Update(entity, true, false);
+            if (Member.Phase == Life.Down)
+            {
+                if (fresh.IsValid(600)) throw new InvalidOperationException("Downed guest became an enemy target.");
+                Debug.Log("[Rejoin] PASS downed guest excluded after reconnect.");
+                return;
+            }
             if (!fresh.IsValid(600)) throw new InvalidOperationException("Fresh guest sighting rejected after reconnect.");
             Debug.Log("[Rejoin] PASS only a fresh sighting targets the reconnected guest.");
         }

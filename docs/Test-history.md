@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Downed return in Habs
+
+N1.05 partial on 2027-01-01. The wounded control used `./tests/ShuffledGuestRestart.ps1 -CompletedProfile 7f63a018-e803-4696-9377-e9df3474be62 -SecondFacility -InfectedStarter Host` on host 093449, original guest 093501 and replacement 093644. The build from the repeated hand test also passed CheckLocal with compatibility in 283 seconds. The separate `-Downed` run used host 093759, original 093812 and reader 093954 on co-op SHA256 `17072AFCA643A8D7F67730662108D5EF29699C4B6D336085A593A991424DB97C`. All six processes loaded one plugin at 1.83 m. Solo guard confirmed 78 entries across two roots on each run.
+
+Both pairs matched Infected Reach 5E04F858 and Habs 3598A404. The host injected lethal damage on detecting lost tracking, immediately before parking the wounded guest. The host and reader both formed bodies. The reader confirmed its original identity, verified layout and disabled actions at arrival. Its only applied health revision was 2, zero health and Down. After one second the native health guard remained at one, the co-op state remained down, actions were blocked and eight distinct drops were acknowledged. The host rejected both stale and new enemy sightings. The wounded control was rejected as downed evidence.
+
+This exercises desktop reconnection to a continuing host. Separate checkpoint refusal, party changes and full enemy and objective comparison before input remain open.
+
 ## Two fresh returns on shuffled Infected Reach
 
 N1.09 passed on 2027-01-01 with `./tests/RepeatHands.ps1 -CompletedProfile 7f63a018-e803-4696-9377-e9df3474be62 -InfectedStarter Guest`. The source is a disposable depth-five victory with one small metal container per account and balances 40 and 0. Only history and orders were copied. Host 092705, original guest 092717 and replacements 092758 and 092824 each loaded one plugin at 1.83 m with clean summaries. Solo guard checked 78 entries in two roots. Co-op SHA256 `7B71112526A44EDA050AC54126EEA983A1650242DFE19143448CCD1D52C0B940`.

@@ -513,6 +513,10 @@ try {
             } elseif ($HostAddress -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'read' -and ($env:RETUBED_COOP_TRIAL_REJOIN_STACKS -eq '1' -or $env:RETUBED_COOP_TRIAL_TRAVEL_HANDS -eq '1')) {
                 $required[2] = '[Rejoin] PASS preserved guest damage and twelve drop receipts.'
             }
+            if ($env:RETUBED_COOP_TRIAL_REJOIN_DOWN -eq '1') {
+                if (!$HostAddress) { $required[1] = 'Reconnected to downed avatar.' }
+                elseif ($env:RETUBED_COOP_TRIAL_REJOIN -eq 'read') { $required[2] = '[Rejoin] PASS downed return stage=1 owner=' }
+            }
             foreach ($text in $required) {
                 if (!(Select-String -LiteralPath $log.FullName -SimpleMatch $text -Quiet)) { throw "Missing $text in $log" }
             }

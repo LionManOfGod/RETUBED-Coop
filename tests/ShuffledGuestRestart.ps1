@@ -4,9 +4,11 @@ param(
     [Parameter(Mandatory,ParameterSetName='Replay')][datetime]$VerifySince,
     [Parameter(ParameterSetName='Replay')][datetime]$VerifyUntil,
     [switch]$SecondFacility,
+    [switch]$Downed,
     [ValidateSet('Guest','Host')][string]$InfectedStarter
 )
 $ErrorActionPreference = 'Stop'
+if ($Downed -and (!$SecondFacility -or $InfectedStarter -ne 'Host')) { throw 'Use -Downed with -SecondFacility -InfectedStarter Host.' }
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
 if ($InfectedStarter) {
@@ -33,6 +35,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
         RETUBED_COOP_TRIAL_REJOIN = 'write'
         RETUBED_COOP_TRIAL_REJOIN_SECOND = [int]$SecondFacility.IsPresent
         RETUBED_COOP_TRIAL_DISCONNECT = '1'
+        RETUBED_COOP_TRIAL_REJOIN_DOWN = [int]$Downed.IsPresent
         RETUBED_COOP_TRIAL_GUN_GRID = '1'
     }
     foreach ($flag in 'MENU','COLD_RETURN','REPEAT_HANDS','EARLY_RETURN','SHORT_SLIDES','REJOIN_STACKS','TRAVEL_HANDS','REJOIN_GRID','PARKED_REWARD','KEEP','VERIFY_DROPS',
@@ -63,6 +66,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
 # Keep the full native restart proof, including eight distinct drops,
 # restored damage, ticket replacement and enemy targeting after reconnect.
 $window = @{ VerifySince=$VerifySince }
+if ($Downed) { $window.Downed = $true }
 if ($PSBoundParameters.ContainsKey('VerifyUntil')) {
     if ($VerifyUntil -le $VerifySince) { throw 'Invalid shuffled restart replay window.' }
     $window.VerifyUntil = $VerifyUntil

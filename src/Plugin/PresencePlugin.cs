@@ -834,6 +834,9 @@ namespace RetubedCoop
                             {
                                 sequence = unchecked(session.RejoinSequence + 1);
                                 rejoinedAt = now;
+                                if (DownedRestart && (!session.RejoinLayoutVerified || campaign.Rejoining.Player != session.LocalId ||
+                                    session.LocalHealth?.Phase != Life.Down || session.CanInteract(session.LocalId)))
+                                    throw new InvalidOperationException("Unverified downed guest at arrival.");
                                 if (guest && !campaign.Newcomer && (!smoke || handTrade) && campaign.Rejoining.Player == session.LocalId)
                                     shared.BeginHandReturn(now);
                                 Logger.LogInfo("[Rejoin] Restored guest position and health.");
@@ -1518,9 +1521,17 @@ namespace RetubedCoop
                         }
                         if (guest)
                         {
-                            if (player.CurrentHealth != player.MaxHealth - 27 || session.LocalHealth.Value.Health != player.CurrentHealth)
+                            if (DownedRestart)
+                            {
+                                var state = session.LocalHealth.Value;
+                                if (state.Phase != Life.Down || state.Health != 0 || player.CurrentHealth != 1 ||
+                                    session.CanInteract(session.LocalId) || trialDrops.Count != 8)
+                                    throw new InvalidOperationException("Invalid downed return, input gate or gear receipts.");
+                                Logger.LogInfo($"[Rejoin] PASS downed return stage={session.StageNumber} owner={session.LocalId} health=0 actions=False drops={trialDrops.Count}");
+                            }
+                            else if (player.CurrentHealth != player.MaxHealth - 27 || session.LocalHealth.Value.Health != player.CurrentHealth)
                                 throw new InvalidOperationException("Guest damage was lost across restart.");
-                            if (KeepTrial || ColdReturnTrial && trialDrops.Count == 0)
+                            else if (KeepTrial || ColdReturnTrial && trialDrops.Count == 0)
                             {
                                 if (trialDrops.Count != 0) throw new InvalidOperationException("Unexpected guest drops.");
                                 appearance.CheckRetainedTrial();
@@ -1935,6 +1946,9 @@ namespace RetubedCoop
                 Quaternion.Slerp(marker.rotation, rotation, blend));
         }
 
+        private bool DownedRestart => smoke && RejoinTrial != null && session.StageNumber == 1 &&
+            Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_DOWN") == "1";
+
         private readonly TrackedPose[] shownPlaces = new TrackedPose[7];
         private void Render()
         {
@@ -1956,7 +1970,8 @@ namespace RetubedCoop
                         }
                         if (EarlyReturnTrial && !earlyResumed) CheckEarlyHost(id);
                         else if (ColdReturnTrial || ColdRescueTrial || TradePark) MeasureColdReturn(id);
-                        Logger.LogInfo("Reconnected to standing avatar.");
+                        Logger.LogInfo(targets[id].Member.Phase == Life.Down ?
+                            "Reconnected to downed avatar." : "Reconnected to standing avatar.");
                         if (DisconnectTrial && session.RouteChanges > 0)
                             Logger.LogInfo("PASS verified new guest endpoint on reconnect.");
                     }
@@ -1975,6 +1990,14 @@ namespace RetubedCoop
                     }
                     if (TradePark || ColdReturnTrial || ColdRescueTrial || EarlyReturnTrial && !earlyResumed) earlyLastPose = session.ParkedTrialTime(id);
                     if (DisconnectTrial && RejoinTrial != null) targets[id].CheckParking(true);
+                    if (DownedRestart)
+                    {
+                        var member = targets[id].Member;
+                        if (member.Phase != Life.Standing || member.Health != member.Maximum - 27)
+                            throw new InvalidOperationException("Expected original wounded guest.");
+                        member.Damage(member.Maximum);
+                        Logger.LogInfo($"[Rejoin] Downed original guest before parking stage={session.StageNumber} owner={id}");
+                    }
                     squad.Leave(id);
                     targets[id].SetConnected(false);
                     if (DisconnectTrial && RejoinTrial != null)

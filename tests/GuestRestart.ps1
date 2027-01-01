@@ -1,6 +1,7 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradeHand, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [switch]$BeforeCredit, [switch]$BlockedTube, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture)
+param([datetime]$VerifySince, [switch]$Downed, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradeHand, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [switch]$BeforeCredit, [switch]$BlockedTube, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture)
 $ErrorActionPreference = 'Stop'
+if ($Downed -and (!$VerifySince -or !$SecondFacility)) { throw "Downed evidence requires a shuffled second facility replay." }
 $project = Split-Path -Parent $PSScriptRoot
 if ($null -ne $TradeResult -and $TradeResult.Count -ne 0) { throw 'Supply an empty trade result table for each run.' }
 if ($PSBoundParameters.ContainsKey('VerifyUntil') -and
@@ -462,6 +463,20 @@ try {
         '[Rejoin] PASS quitting original guest.',
         '[Rejoin] PASS preserved guest damage and eight drop receipts.'
     )
+    if ($Downed) {
+        $required[0] = 'Reconnected to downed avatar.'
+        $park = @(Select-String -LiteralPath $logs[0].FullName -Pattern '\[Rejoin\] Downed original guest before parking stage=1 owner=([1-9]\d*)$')
+        if ($park.Count -ne 1) { throw 'Missing original guest fall.' }
+        $owner = $park[0].Matches[0].Groups[1].Value
+        $reader = Get-Content -LiteralPath $logs[2].FullName
+        $health = @($reader -cmatch 'Applied host health revision ')
+        if ($health.Count -ne 1 -or $health[0] -cnotmatch 'Applied host health revision [1-9]\d*: 0 \(Down\)$' -or
+            !($reader -cmatch '^\[Fall\] A body with ') -or
+            @($reader -cmatch '\[Rejoin\] PASS downed return ').Count -ne 1) {
+            throw 'Expected a downed body and no standing health on return.'
+        }
+        $required[2] = "[Rejoin] PASS downed return stage=1 owner=$owner health=0 actions=False drops=8"
+    }
     if ($Stacks -or $HandStacks) { $required[2] = '[Rejoin] PASS preserved guest damage and twelve drop receipts.' }
     if ($KeepEquipment -or $ColdReturn) { $required[2] = '[Rejoin] PASS preserved guest damage and retained equipment.' }
     for ($i=0; $i -lt $logs.Count; $i++) {
@@ -469,7 +484,8 @@ try {
             throw "Missing $($required[$i]) in $($logs[$i].Name)"
         }
     }
-    foreach ($proof in 'PASS parked guest excluded from threat memory.', 'PASS only a fresh sighting targets the reconnected guest.') {
+    $targetProof = if ($Downed) { 'PASS downed guest excluded after reconnect.' } else { 'PASS only a fresh sighting targets the reconnected guest.' }
+    foreach ($proof in 'PASS parked guest excluded from threat memory.', $targetProof) {
         if (!(Select-String -LiteralPath $logs[0].FullName -SimpleMatch $proof -Quiet)) { throw "Missing $proof" }
     }
     if ($VerifyDrops) {
