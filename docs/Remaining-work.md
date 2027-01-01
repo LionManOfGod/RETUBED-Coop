@@ -18,6 +18,10 @@ stash sales remain in the lab scripts only. Players hand items over in
 person. Trade and stash results below apply to the lab paths. The Combined
 restart scenario uses a direct handover for normal play.
 
+## Version 0.57.2
+
+[Recovery checks](Test-history.md#downed-return-after-layout-refusal) cover a downed guest returning to Habs, refusal of a mismatched layout and refusal of a substitute guest on a pending travel save. Physical station checks and internet testing remain open.
+
 ## Version 0.31.0 (protocol 99)
 
 | Change | Still to check |

@@ -6,7 +6,7 @@ Play the campaign or raids in VR with your friends, on your own saves. An unoffi
 ## What you need
 
 - **RETUBED**, installed and working, on every player's PC. Everybody needs the same game version.
-- **This mod** on every player's PC. The newest version is safest.
+- **This mod** on every player's PC. Install 0.57.2 together so everyone has the same reconnect fixes.
 - **A normal internet connection.** No account, no router settings and no other app.
 
 ## Install
