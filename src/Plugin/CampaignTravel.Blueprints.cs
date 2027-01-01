@@ -104,7 +104,7 @@ namespace RetubedCoop
         }
 
         private readonly string chipCase = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PARTY_CHIPS");
-        private bool BlueprintTrial => smoke && chipCase is "both" or "new" or "repeat" or "off" &&
+        private bool BlueprintTrial => smoke && chipCase is "both" or "new" or "repeat" or "off" or "xp" &&
             FieldVendos.TrialProfile(client ? "Guest" : "Host");
         private const string BaseItem = "extref://footlong.base/";
         private const string HostItem = BaseItem+"Round_45_70Govt_LRNFP", UnknownItem = BaseItem+"Grenade_M111";
@@ -121,11 +121,20 @@ namespace RetubedCoop
                 foreach (var key in new[] { "Only new blueprints","Keep taking blueprints" })
                 {
                     if (!config.TryGetEntry<bool>("Options",key,out var setting)) throw new InvalidOperationException(key);
-                    setting.Value = (chipCase == "both" || chipCase == (key == "Only new blueprints" ? "new" : "repeat")) != client;
+                    setting.Value = (chipCase == "both" || chipCase == "xp" && key == "Only new blueprints" || chipCase == (key == "Only new blueprints" ? "new" : "repeat")) != client;
                 }
             }
             finally { config.SaveOnConfigSet = write; }
             var save = SaveManager.CurrentProfile.GetOrCreateComponent<UploadData>("footlong.base","VendOS");
+            if (chipCase == "xp")
+            {
+                var xp = Singleton<ExperienceManager>.I;
+                var location = xp.SaveDataLocation;
+                var data = SaveManager.CurrentProfile.GetOrCreateComponent<ExperienceManager.ExperienceSaveData>(location.Namespace,location.Name);
+                data.Experience = ExperienceManager.GetTotalExperienceForLevel(client ? 6 : 3);
+                if (ExperienceManager.GetCurrentLevel() != (client ? 6 : 3)) throw new InvalidOperationException("Trial XP did not apply.");
+                return;
+            }
             var items = ContentLoadManager.GetAssetsOfType<ItemDef>();
             foreach (string id in new[] { client ? GuestItem : HostItem, SharedItem })
                 save.UploadedItems.Add(items.Single(item => item && item.RefId.RefId == id).RefId);
@@ -134,7 +143,7 @@ namespace RetubedCoop
         internal void TestChipRemoval()
         {
             if (!BlueprintTrial || network.StageNumber != 0) return;
-            bool fresh = chipCase is "both" or "new", repeat = chipCase is "both" or "repeat";
+            bool fresh = chipCase is "both" or "new" or "xp", repeat = chipCase is "both" or "repeat";
             if (fresh != ((network.LevelOptions & 8) == 0) || repeat != ((network.LevelOptions & 16) == 0))
                 throw new InvalidOperationException("Wrong shared blueprint settings.");
             var stations = UnityEngine.Object.FindObjectsByType<Footlong.VendOS.VendOS>(FindObjectsInactive.Include,FindObjectsSortMode.None)
@@ -145,7 +154,7 @@ namespace RetubedCoop
             var sockets = Sockets(machine);
             var stock = stations.SelectMany(Sockets).Where(s => s.CurrentChip).SelectMany(s => s.CurrentChip.StoredItems)
                 .Select(x => x.RefId.RefId).ToArray();
-            if (fresh && (stock.Length == 0 || stock.Contains(SharedItem) ||
+            if (fresh && (stock.Length == 0 || (chipCase == "xp" ? stock.Any(x => XpItems(3).Contains(x)) : stock.Contains(SharedItem)) ||
                 (chipCase == "both" && (!stock.Contains(HostItem) || !stock.Contains(GuestItem)))))
                 throw new InvalidOperationException("Known offer or empty stock.");
             int original = sockets.Count(x => x.CurrentChip);
@@ -159,11 +168,29 @@ namespace RetubedCoop
             Debug.Log($"[Blueprints] PASS case={chipCase} generated={original} second={second} locked={sockets[0].SocketLocked}");
         }
 
+        private static HashSet<string> XpItems(int level) => new HashSet<string>(
+            Singleton<ExperienceManager>.I.levelUpRewards.GetTotalItemsForLevel(level)
+                .Where(x => x).Select(x => x.RefId.RefId),StringComparer.Ordinal);
+
         private void CheckBlueprintTrial(HashSet<string> known)
         {
             var save = SaveManager.CurrentProfile.GetOrCreateComponent<UploadData>("footlong.base","VendOS");
             var missing = AccessTools.Method(ShuffleAssembly.GetType("FacilityShuffle"),"Missing");
             bool Offered(string id) => (bool)missing.Invoke(null,new object[] { known,id });
+            if (chipCase == "xp")
+            {
+                var shared = XpItems(3);
+                var extra = XpItems(6);
+                extra.ExceptWith(shared);
+                bool Eligible(string id) => OfferedWithoutOwnership(id) && !save.UploadedItems.Any(x => x.RefId == id);
+                bool OfferedWithoutOwnership(string id) => (bool)missing.Invoke(null,new object[] { new HashSet<string>(),id });
+                var common = shared.Where(Eligible).ToArray();
+                var guestOnly = extra.Where(Eligible).ToArray();
+                if (common.Length == 0 || guestOnly.Length == 0 || common.Any(Offered) || guestOnly.Any(id => !Offered(id)))
+                    throw new InvalidOperationException($"XP eligibility failed shared={common.Length} guestOnly={guestOnly.Length}.");
+                Debug.Log($"[Blueprints] PASS XP shared={common.Length} guestOnly={guestOnly.Length}");
+                return;
+            }
             if (!Offered(HostItem) || !Offered(GuestItem) || Offered(SharedItem) || !Offered(UnknownItem) ||
                 save.UploadedItems.Any(x => x.RefId == (client ? HostItem : GuestItem)))
                 throw new InvalidOperationException("Unexpected campaign blueprint filter or upload.");

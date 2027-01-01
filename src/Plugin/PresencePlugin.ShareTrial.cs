@@ -274,6 +274,10 @@ namespace RetubedCoop
                     panel = FindFirstObjectByType<FacilityPanel>();
                     ShareRaidPicture(panel, "raid-page.png");
                     RaidScreen.Shown.TrialSelect();
+                    InventoryStep(235, now, 800, "checks the selected raid kit");
+                    break;
+                case 235:
+                    panel = FindFirstObjectByType<FacilityPanel>();
                     ShareRaidPicture(panel, "raid-kit.png");
                     panel.GoToFacility();
                     ShareNeed(campaign.PanelGrinding || campaign.Counting, "the lever did nothing");

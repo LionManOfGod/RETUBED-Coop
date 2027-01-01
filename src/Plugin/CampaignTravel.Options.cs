@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using Footlong;
@@ -138,7 +139,33 @@ namespace RetubedCoop
             if (hostScreen.ReadyToGrind()) throw new InvalidOperationException("Lever enabled before choice.");
             if (hostView == null)
             {
+                Button Option(string name) => optionsPage.GetComponentsInChildren<Button>().Single(b =>
+                    b.GetComponentInChildren<TMPro.TMP_Text>().text.StartsWith(name + "    ",StringComparison.Ordinal));
+                bool bosses = RunSquads.On.Value, doors = LevelExtras.Doors.Value;
+                var toggle = Option("Bosses");
+                var door = Option("Destructible doors");
+                try
+                {
+                    if (bosses) toggle.onClick.Invoke();
+                    if (LevelExtras.Doors.Value) door.onClick.Invoke();
+                    if (RunSquads.On.Value || LevelExtras.Doors.Value) throw new InvalidOperationException("Cannot disable doors.");
+                    toggle.onClick.Invoke();
+                    door.onClick.Invoke();
+                    if (!RunSquads.On.Value || !LevelExtras.Doors.Value) throw new InvalidOperationException("Bosses require doors.");
+                }
+                finally
+                {
+                    if (RunSquads.On.Value != bosses) toggle.onClick.Invoke();
+                    if (LevelExtras.Doors.Value != doors) door.onClick.Invoke();
+                }
                 PresencePlugin.ShareRaidPicture(panel,"campaign-options.png");
+                continueButton.onClick.Invoke();
+                var back = hostOverlay.GetComponentsInChildren<Button>().Single(b =>
+                    b.GetComponentInChildren<TMPro.TMP_Text>()?.text == "Back");
+                back.onClick.Invoke();
+                if (!optionsPage.gameObject.activeSelf || hostScreen.ReadyToGrind())
+                    throw new InvalidOperationException("Campaign Back failed.");
+                Debug.Log("[Loadout] PASS Bosses enabled doors and Back returned to options.");
                 continueButton.onClick.Invoke();
                 trialPageAt = Time.frameCount + 12;
                 return false;

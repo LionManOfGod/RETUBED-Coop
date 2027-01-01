@@ -6,7 +6,7 @@ Play the campaign or raids in VR with your friends, on your own saves. An unoffi
 ## What you need
 
 - **RETUBED**, installed and working, on every player's PC. Everybody needs the same game version.
-- **This mod** on every player's PC. Install 0.57.4 together. Guest purchases now use a reservation until entry. Older builds cannot join these rooms.
+- **This mod** on every player's PC. Install 0.57.5 together. The raid selector uses the same illustrated loadout cards as the campaign. Guest purchases reserve credits until entry.
 - **A normal internet connection.** No account, no router settings and no other app.
 
 ## Install

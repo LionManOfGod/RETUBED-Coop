@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Co-op 0.57.5 candidate
+
+C4.11 remains open for headset controls and live matchmaking. On 2027-01-01 the original grid replaced the text-only raid buttons. An early screenshot showed two sets of cards. The corrected layout was reviewed after the grid settled. PvE with Back and a fresh selection passed in 139 seconds (141651 and 141701) on the development build.
+
+The v200609 release DLL 2A7D531D2924798176834F9CBD53144AE02221669CD6A7C3050E7CAC3920E695 passed the 294-second compatibility suite. Campaign 142002 and 142014 tested door dependency, Back, Continue, separate paid selections and matching sockets. The host had 750 XP and the guest 3,750. Both excluded 14 shared XP rewards and kept 14 guest-only rewards eligible. Lobby PvP 142134 and 142144 passed in 139 seconds with the native cards. Both pairs ran at 1.83 m with one Multiplayer plugin, no top-level exceptions and all 78 protected solo entries unchanged. The 23 installed files matched the package after backup and a disposable rollback rehearsal.
+
+For the XP trial use the party blueprint procedure with RETUBED_COOP_TRIAL_PARTY_CHIPS set to xp and RETUBED_COOP_TRIAL_LOADOUT set to 1. The verifier checks the different XP amounts separately before comparing stock.
+
 ## PvE raid screen and Back
 
 C4.11 remains open. On 2027-01-01 CheckOwnSaves -SharePvE passed in 135 seconds with disposable desktop profiles 140724 and 140734. Both loaded one trial build at 1.83 m, exited without exceptions and passed isolation for 78 entries. DLL 581B1B335D298163C5203300632FBB942086A3A9D3FD10624B94FE420ABC1E9A.

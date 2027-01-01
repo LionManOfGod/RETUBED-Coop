@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Footlong;
 using HarmonyLib;
@@ -21,9 +20,9 @@ namespace RetubedCoop
         private TMP_Text kind, choice, about, start;
         private FacilityPanel panel;
         private GameObject card, settings, kits;
-        private Button next, free;
-        private readonly Dictionary<FacilityLoadout,Button> kitButtons = new Dictionary<FacilityLoadout,Button>();
-        private TMP_Text prompt;
+        private Button next;
+        private LoadoutList kitList;
+        private FacilityKitView kitView;
         private FacilityLoadout selected;
         internal static FacilityLoadout Pick => Shown && Shown.kits && Shown.kits.activeSelf ? Shown.selected : null;
         internal static Func<bool> Busy = () => false;
@@ -51,6 +50,8 @@ namespace RetubedCoop
         {
             if (patch != null) return;
             patch = new Harmony("lionmanofgod.coop.raidscreen");
+            patch.Patch(AccessTools.Method(typeof(LoadoutGridItem),"OnClick"),
+                postfix:new HarmonyMethod(typeof(RaidScreen),nameof(ChooseKit)));
             foreach (var name in new[] { nameof(FacilityPanel.GoToModeSelectionScreen), nameof(FacilityPanel.GoToCampaignScreen), nameof(FacilityPanel.GoToFreePlayScreen), nameof(FacilityPanel.GoToDailyRunScreen) })
                 patch.Patch(AccessTools.Method(typeof(FacilityPanel), name), prefix: new HarmonyMethod(typeof(RaidScreen), nameof(Leave)));
             patch.Patch(AccessTools.Method(typeof(FacilityPanel), nameof(FacilityPanel.GoToFacility), Type.EmptyTypes), prefix: new HarmonyMethod(typeof(RaidScreen), nameof(PullLever)));
@@ -176,45 +177,44 @@ namespace RetubedCoop
             if (Busy()) return;
             settings.SetActive(false);
             selected = null;
-            if (kits) { kits.SetActive(true); RefreshCards(); Write(); return; }
-            var view = HubStyle.Box(transform,"Select loadout",0,-26,1380,610,HubStyle.Back).rectTransform;
-            kits = view.gameObject;
-            Button(view,-538,235,230,74,ShowSettings).text = "Back";
-            HubStyle.Label(view,0,235,710,76,"SELECT LOADOUT",42,Color.white,true);
-            var mode = CampaignTravel.CampaignMode();
-            int i = 0;
-            foreach (var entry in mode.GetLoadouts())
+            if (!kits)
             {
-                var kit = entry.GetAsset();
-                if (!kit) continue;
-                int price = kit.paid && mode.payForLoadouts ? kit.cost : 0;
-                var label = Button(view,(i%3-1)*446,96-i/3*163,428,148,() => {
-                    if (Busy() || !kit.IsUnlocked()) return;
-                    selected = kit;
-                    RefreshCards();
-                    Write();
-                });
-                label.fontSize = 34;
-                label.text = kit.IsUnlocked() ? kit.displayName + "\n" + (price > 0 ? price.ToString("N0") : "Free") : "Locked";
-                var b = label.transform.parent.GetComponent<Button>();
-                kitButtons[kit] = b;
-                b.interactable = kit.IsUnlocked();
-                if (kit.name == "FLoadout_0_Scavenger") free = b;
-                i++;
+                // Keep the original grid, its preview loaders and its VR targets. The
+                // raid owns a separate list so refreshes cannot change campaign prefs.
+                var campaign = Part<FacilityCampaignScreen>(panel,"_campaignScreen");
+                var template = (GameObject)AccessTools.Field(typeof(FacilityCampaignScreen),"_loadoutOverlay").GetValue(campaign);
+                kits = Instantiate(template,transform,false);
+                // The original sits in the right column of the campaign page.
+                // Preserve that column when parenting it to the full raid page.
+                var area = (RectTransform)kits.transform;
+                area.anchorMin = new Vector2(.34f,.10f);
+                area.anchorMax = new Vector2(.985f,.9f);
+                area.offsetMin = area.offsetMax = Vector2.zero;
+                foreach (var label in kits.GetComponentsInChildren<TMP_Text>(true))
+                    if (label.text == "LOADOUT_HEADER") label.text = "Select Loadout";
+                kitList = kits.GetComponentInChildren<LoadoutList>(true);
+                // A campaign opened earlier may already have populated the template.
+                foreach (var item in kitList.GetComponentsInChildren<LoadoutGridItem>(true))
+                {
+                    item.gameObject.SetActive(false);
+                    Destroy(item.gameObject);
+                }
+                kitView = new FacilityKitView(campaign,kits,false,ShowSettings);
             }
-            prompt = HubStyle.Label(view,0,-222,1320,114,"",33,Color.white);
+            kits.SetActive(true);
+            foreach (var item in kitList.GetComponentsInChildren<LoadoutGridItem>(true))
+                item.gameObject.SetActive(false);
+            kitList.Refresh();
+            kitList.SetValue(null);
             Write();
         }
 
-        private void RefreshCards()
+        private static void ChooseKit(LoadoutList ____list, FacilityLoadout ____loadout, bool ____locked)
         {
-            foreach (var pair in kitButtons)
-            {
-                var colors = pair.Value.colors;
-                colors.normalColor = colors.selectedColor = pair.Key == selected
-                    ? new Color(.025f,.34f,.63f) : new Color(.27f,.28f,.30f);
-                pair.Value.colors = colors;
-            }
+            if (!Shown || !Shown.kits || !Shown.kits.activeSelf || ____list != Shown.kitList ||
+                ____locked || !____loadout || !____loadout.IsUnlocked() || ____list.CurrentLoadout != ____loadout || Busy()) return;
+            Shown.selected = ____loadout;
+            Shown.Write();
         }
 
         private void ShowSettings()
@@ -245,9 +245,11 @@ namespace RetubedCoop
         {
             if (ReadyToGrind()) throw new InvalidOperationException("Raid ready before Continue.");
             next.onClick.Invoke();
-            if (ReadyToGrind() || !free) throw new InvalidOperationException("Missing raid loadout gate.");
-            free.onClick.Invoke();
-            if (!selected) throw new InvalidOperationException("Raid selection failed.");
+            if (ReadyToGrind() || kitList.CurrentLoadout) throw new InvalidOperationException("Missing raid loadout gate.");
+            var free = kitList.GetComponentsInChildren<LoadoutGridItem>(true).Last(x =>
+                ((FacilityLoadout)AccessTools.Field(typeof(LoadoutGridItem),"_loadout").GetValue(x))?.name == "FLoadout_0_Scavenger");
+            AccessTools.Method(typeof(LoadoutGridItem),"OnClick").Invoke(free,null);
+            if (!selected || selected != kitList.CurrentLoadout) throw new InvalidOperationException("Raid selection failed.");
             Debug.Log("[Loadout] PASS raid Continue and Scavenger selection.");
         }
 
@@ -287,15 +289,14 @@ namespace RetubedCoop
             start.text = Problem() ?? Status() ?? "";
             var bar = start.transform.parent.gameObject;
             if (bar.activeSelf != (start.text.Length > 0)) bar.SetActive(start.text.Length > 0);
-            if (prompt && kits.activeSelf)
-                prompt.text = Problem() ?? Status() ?? (!selected ? "Choose a loadout to enable the lever." :
-                    selected.displayName + (Affordable ? "    •    Pull the lever to begin." : "    •    Not enough funds."));
-
+            if (kits && kits.activeSelf)
+                kitView.Show(selected,Cost,CampaignTravel.KitBalance,Problem() ?? Status());
         }
 
         // Never asked for: the lever goes through Launch.
         public override FacilityRun.Config GetConfig() => null;
-        private bool Affordable => selected && (!selected.paid || selected.cost <= CampaignTravel.KitBalance);
+        private int Cost => selected && selected.paid && CampaignTravel.CampaignMode().payForLoadouts ? selected.cost : 0;
+        private bool Affordable => selected && Cost <= CampaignTravel.KitBalance;
         public override bool ReadyToGrind() => kits && kits.activeSelf && selected && selected.IsUnlocked() &&
             (Affordable || Busy()) && Problem() == null;
     }

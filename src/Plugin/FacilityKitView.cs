@@ -16,6 +16,7 @@ namespace RetubedCoop
         private readonly bool guest;
         private FacilityLoadout previous;
         private int balance = -1;
+        private string status;
 
         internal FacilityKitView(FacilityCampaignScreen screen, GameObject overlay, bool guest, UnityEngine.Events.UnityAction goBack = null)
         {
@@ -42,15 +43,16 @@ namespace RetubedCoop
             hint = HubStyle.Label(block,0,-159,width-38,142,"",30,Color.white);
         }
 
-        internal void Show(FacilityLoadout kit,int price,int money)
+        internal void Show(FacilityLoadout kit,int price,int money,string notice = null)
         {
-            if (previous == kit && balance == money) return;
+            if (previous == kit && balance == money && status == notice) return;
+            status = notice;
             previous = kit;
             balance = money;
             selected.text = kit ? kit.displayName : "Choose a kit";
             cost.text = !kit ? "" : price == 0 ? "Free" : $"Cost   {price:N0}";
             wallet.text = $"Balance   {money:N0}";
-            hint.text = !kit ? "Select a loadout to enable the lever." :
+            hint.text = !string.IsNullOrEmpty(notice) ? notice : !kit ? "Select a loadout to enable the lever." :
                 price > money ? (guest ? "Not enough funds. You’ll start with Scavenger." : "Choose a kit you can afford.") :
                 guest ? "Ready. The host starts the run." : "Pull the lever to begin.";
         }

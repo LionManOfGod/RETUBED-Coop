@@ -848,14 +848,21 @@ try {
                 }
             }
             $chipCase = $env:RETUBED_COOP_TRIAL_PARTY_CHIPS
-            if ($chipCase -in 'both','new','repeat','off') {
+            if ($chipCase -in 'both','new','repeat','off','xp') {
                 $repeat = $chipCase -in 'both','repeat'
-                $filtered = $chipCase -in 'both','new'
+                $filtered = $chipCase -in 'both','new','xp'
                 $expected = $null
                 foreach ($file in $log,$peer) {
                     $trace = Get-Content -LiteralPath $file.FullName
                     $stock = @($trace -cmatch '^\[FieldVendos\] role=(Host|Guest) stage=0 station=' -replace 'role=(Host|Guest) ', '') -join "`n"
                     $filterPass = @($trace -cmatch '^\[Blueprints\] PASS host-only, guest-only and unknown eligible, shared excluded, personal uploads separate\.$')
+                    if ($chipCase -eq 'xp') {
+                        # Players intentionally have different XP. Compare actual sockets and stock.
+                        $xp = if ($file.FullName -eq $log.FullName) { 750 } else { 3750 }
+                        if (!$stock.Contains(" cachedXP=$xp ")) { throw "Missing XP fixture $xp in $($file.Name)" }
+                        $stock = $stock -replace ' cachedXP=\d+ xpItems=\d+', ''
+                        $filterPass = @($trace -cmatch '^\[Blueprints\] PASS XP shared=[1-9]\d* guestOnly=[1-9]\d*$')
+                    }
                     if (!$stock -or ($null -ne $expected -and $stock -cne $expected) -or
                         !$stock.Contains(' stock=[') -or ($filtered -ne ($filterPass.Count -gt 0)) -or
                         !($trace -cmatch "^\[Blueprints\] PASS case=$chipCase generated=\d+ second=$repeat locked=$(!$repeat)$") -or
