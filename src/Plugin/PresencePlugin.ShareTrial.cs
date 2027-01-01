@@ -10,6 +10,16 @@ namespace RetubedCoop
     {
         // The guest says no, then yes. The host then claims items nobody took.
         private readonly bool shareTrial = InventoryTrial == "share";
+        private bool SharePvE => shareTrial && System.Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SHARE_PVE") == "1";
+
+        private void CheckSharePvE()
+        {
+            if (!SharePvE) return;
+            ShareNeed(session.OwnSquad == 1 && (guest || (!session.RaidFoes && RaidMode.WithBots)), "not a PvE squad");
+            ShareNeed(Facility.Run.config.GetLoadout()?.name == "FLoadout_0_Scavenger", "wrong starter kit");
+            Debug.Log($"[OwnTrial] PASS {ownTrial} PvE in squad 1 with Scavenger.");
+        }
+
         private int settingsPress = -1;
         private bool shareSet, shareAsked;
         private Interactable shareItem;
@@ -146,6 +156,7 @@ namespace RetubedCoop
                     break;
                 case 211:
                     ShareNeed(session.Raid, "this is no raid");
+                    CheckSharePvE();
                     asked = 0;
                     handovers.TakeOff = (index, content) => { asked++; return null; };
                     handovers.TrialGiveGear();
@@ -256,6 +267,7 @@ namespace RetubedCoop
                     RaidScreen.NextKind(); RaidScreen.NextChoice();
                     ShareNeed(raidKind.Value == RaidKind.Room && !raidBots.Value && raidSquads == PoseSession.RaidSquads.Pairs, "the options do nothing");
                     raidBots.Value = false;
+                    if (SharePvE) RaidScreen.Shown.TrialPvE();
                     InventoryStep(228, now, 700, "chose the raid");
                     break;
                 case 228:
@@ -270,6 +282,7 @@ namespace RetubedCoop
                 case 229:
                     if (!session.Playing) { ownAt = now; return; } // The run has its own limit; this map takes a while.
                     ShareNeed(session.Raid, "this is no raid");
+                    CheckSharePvE();
                     Debug.Log("[OwnTrial] PASS host started a raid from the facility screen.");
                     InventoryStep(231, now, 12000, "is in the raid");
                     break;

@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## PvE raid screen and Back
+
+C4.11 remains open. On 2027-01-01 CheckOwnSaves -SharePvE passed in 135 seconds with disposable desktop profiles 140724 and 140734. Both loaded one trial build at 1.83 m, exited without exceptions and passed isolation for 78 entries. DLL 581B1B335D298163C5203300632FBB942086A3A9D3FD10624B94FE420ABC1E9A.
+
+The host chose a room kit, pressed Back and switched to PvE. Back cleared the kit and the lever stayed blocked until a fresh selection. The captured screen showed Mode, Bots on and Continue at the bottom. No campaign loot settings appeared. The guest entered through the kit screen with Scavenger preselected. Both entered squad 1 with Scavenger and exchanged a found pistol. The host and guest screenshots were reviewed.
+
 ## Disconnect reports on 0.57.4
 
 N1.12 and N1.13 passed on desktop on 2027-01-01. Neither #5 nor #6 reproduced in two local desktop processes using the published 0.57.4 DLL. These results do not identify a fixing commit.

@@ -48,6 +48,7 @@ param(
     [ValidateSet('','Timmy','Warden','Breaker','Magpie','Stalker')][string]$Squad = '',
     # Item sharing, a dishonest host, friendly fire and the raid on the facility's screen.
     [switch]$Share,
+    [switch]$SharePvE,
     [switch]$Disconnects,
     # One player looks at and then uses the other's stash and vendo.
     [switch]$Stations,
@@ -74,6 +75,7 @@ param(
 # Starts two desktop games the way the launcher's Play button does, with every
 # installed mod. Both use disposable save copies. No session variables are set.
 $ErrorActionPreference = 'Stop'
+if ($SharePvE) { $Share = $true }
 $project = Split-Path -Parent $PSScriptRoot
 if (!$Root) { $Root = Split-Path -Parent (Split-Path -Parent $project) }
 $game = Join-Path $Root 'recompdata\game'
@@ -180,6 +182,7 @@ $runs = foreach ($role in $roles) {
     if ($Friends) { $info.Environment['RETUBED_COOP_TRIAL_FRIENDS'] = '1' }
     if ($Epic) { $info.Environment['RETUBED_COOP_TRIAL_EPIC'] = $role }
     if ($Stations) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'stations' }
+    if ($SharePvE) { $info.Environment['RETUBED_COOP_TRIAL_SHARE_PVE'] = '1' }
     if ($Share) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'share' }
     if ($Guide) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'guide' }
     if ($Map) { $info.Environment['RETUBED_COOP_TRIAL_MAP'] = '1' }
@@ -323,6 +326,10 @@ foreach ($run in $runs) {
         $wanted = $wanted | ForEach-Object { "PASS $($run.Role) $_" }
         if ($run.Role -eq 'host') { $wanted += 'PASS raid Continue and Scavenger selection.', 'PASS a late shot at a running enemy' }
         else { $wanted += 'PASS guest Scavenger on panel wake.' }
+        if ($SharePvE) {
+            $wanted += "PASS $($run.Role) PvE in squad 1 with Scavenger."
+            if ($run.Role -eq 'host') { $wanted += 'PASS raid Back cleared selection and PvE kept bots on.' }
+        }
     }
     if ($Stations) {
         $wanted = if ($run.Role -eq 'guest') { 'may only look until the host allows more','took an item out of the host''s stash','put it back','lost what the host took back','stash gave up what the host took back','bought an upgrade for the host','spawned an item at the host''s vendo','saw friendly fire count down and go off','finished with stored=' }

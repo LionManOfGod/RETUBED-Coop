@@ -226,6 +226,21 @@ namespace RetubedCoop
             Write();
         }
 
+        internal void TrialPvE()
+        {
+            TrialSelect();
+            if (!ReadyToGrind()) throw new InvalidOperationException("Room kit failed to enable lever.");
+            var back = kits.GetComponentsInChildren<Button>().Single(b => b.GetComponentInChildren<TMP_Text>().text == "Back");
+            back.onClick.Invoke();
+            if (ReadyToGrind() || Pick || !settings.activeSelf) throw new InvalidOperationException("Stale kit after Back.");
+            kind.transform.parent.GetComponent<Button>().onClick.Invoke();
+            choice.transform.parent.GetComponent<Button>().onClick.Invoke();
+            if (kind.text != "Mode: PvE" || choice.text != "Bots: on" || ReadyToGrind() ||
+                settings.GetComponentsInChildren<Button>().Length != 3)
+                throw new InvalidOperationException("Unexpected PvE controls or early lever.");
+            Debug.Log("[Loadout] PASS raid Back cleared selection and PvE kept bots on.");
+        }
+
         internal void TrialSelect()
         {
             if (ReadyToGrind()) throw new InvalidOperationException("Raid ready before Continue.");
