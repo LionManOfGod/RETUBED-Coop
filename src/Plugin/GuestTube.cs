@@ -57,8 +57,31 @@ namespace RetubedCoop
         // Work orders are counted by the host.
         internal bool Next(out CompoundObjectState record) => sent.TryDequeue(out record);
 
+        // Scene cleanup removes shared previews before the game drains the remaining
+        // containers in Facility.onExtract. Keep just the guest receipt hook until then.
+        private bool exiting;
+        internal static void Exit(Action leave, Action nativeExit)
+        {
+            var tube = active;
+            if (tube != null) tube.exiting = true;
+            try
+            {
+                leave();
+                nativeExit();
+            }
+            finally
+            {
+                if (tube != null)
+                {
+                    tube.exiting = false;
+                    tube.Dispose();
+                }
+            }
+        }
+
         public void Dispose()
         {
+            if (exiting) return;
             patch.UnpatchSelf();
             if (active == this) active = null;
         }

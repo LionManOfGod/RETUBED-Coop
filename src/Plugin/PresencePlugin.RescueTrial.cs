@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Footlong;
 using Footlong.Content;
+using Footlong.Serialization;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -30,6 +31,71 @@ namespace RetubedCoop
 
         private static uint Kept() => Rescues.Flags.Where(f => FlagManager.GetFlagValue(f) == 2).Aggregate(0u, (all, f) => all | CampaignTravel.RoomBit(f.RefId.RefId));
 
+        private const int ReserveSeed = 173498523;
+        private void CheckTubeOverflow(long now)
+        {
+            var inventory = OwnSaves.Inventory;
+            if (session.StageNumber > 0)
+            {
+                if (rescueStep == 6) { FinishAloneTrial(); return; }
+                var copies = inventory.InventoryPages.Select(p => ItemParts.Seeds(ItemParts.Json(p)).Count(i => i == ReserveSeed)).ToList();
+                RaidNeed(inventory.DumpQueue.Count == 0 && copies.Sum() == (guest ? 1 : 0) &&
+                    (!guest || copies.Skip(1).Sum() == 1), $"unexpected reserve pages {string.Join(",", copies)}, queue {inventory.DumpQueue.Count}");
+                RaidPass(guest ? "one automatic tube item in reserve" : "no guest tube item");
+                rescueStep = 6;
+                rescueAt = now + (guest ? 500 : 5000);
+                return;
+            }
+            if (rescueStep == 2)
+            {
+                rescueStep = 3;
+                if (guest)
+                {
+                    var flag = HarmonyLib.AccessTools.Field(typeof(PneumaticStation), "canExtractLoot");
+                    var container = FindObjectsByType<PneumaticStation>(FindObjectsSortMode.None)
+                        .First(s => (bool)flag.GetValue(s) && s.Container).Container;
+                    var item = Items.SpawnItem(GunTrial.Named("HPoint380_Magazine_8rd"), container.transform.position, Quaternion.identity);
+                    var root = item.GetComponent<SerializableObjectRoot>();
+                    root.InstanceSeed = ReserveSeed;
+                    var page = inventory.InventoryPages.First();
+                    if (page.gridSize == Vector2Int.zero) page.gridSize = InventoryManager.InventoryGridSize;
+                    for (int n = 1; n <= 1000; n++)
+                    {
+                        root.InstanceSeed = ReserveSeed + n;
+                        if (!page.TryAddItem(ObjectSerialization.SaveObjectState(item))) break;
+                        RaidNeed(n < 1000, "unbounded page");
+                    }
+                    root.InstanceSeed = ReserveSeed;
+                    inventory.SetDirty();
+                    var stored = item.GetComponent<Storable>();
+                    RaidNeed(container.GetComponentsInChildren<GridStorage>().Any(g => g.DumpStore(stored, false))
+                        && container.GetStored().Contains(stored), "guest tube rejected the item");
+                    RaidPass($"left a magazine in the tube with {page.items.Count} items on the first page");
+                    return;
+                }
+                RunSquads.TrialClear();
+                var door = FindObjectsByType<Door>(FindObjectsSortMode.None).First(d => d.IsLocked);
+                int before = BreakIn.Reinforced;
+                DoorForced(door);
+                DoorForced(door);
+                RaidNeed(BreakIn.Reinforced == before + 1, "expected one reinforcement");
+                rescueAt = now + 10000;
+                return;
+            }
+            if (guest) return;
+            if (rescueStep == 3)
+            {
+                if (RunSquads.Bots.Count == 1 && RunSquads.Bots.Single().Members.Any(m => m.Alive) && RunSquads.Bots.Single().Called)
+                    RaidPass("one fresh squad answered");
+                StandAt(campaign.TrialNext);
+                rescueStep = 7;
+                rescueAt = now + 2500;
+                return;
+            }
+            campaign.TrialNext.GrindPlayer();
+            rescueAt = now + 8000;
+        }
+
         private void UpdateRunTrial(long now)
         {
             if (!session.CampaignSeed.HasValue)
@@ -48,6 +114,11 @@ namespace RetubedCoop
             RaidNeed(local.Phase == Life.Standing, "the player went down");
             if (rescueStage != session.StageNumber) { rescueStage = session.StageNumber; rescueStep = 2; rescueAt = now + 6000; }
             if (now < rescueAt) return;
+            if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OVERFLOW") == "1")
+            {
+                CheckTubeOverflow(now);
+                return;
+            }
             var kind = RunSquads.Here(out string level);
             uint here = Facility.Run.GetCurrentLevel().GetLevel().layoutMods.OfType<LevelLayoutModifierTrappedNPC>().Aggregate(0u, (all, m) => all | CampaignTravel.RoomBit(RaidMode.FlagOf(m)));
             if (rescueStep == 2)

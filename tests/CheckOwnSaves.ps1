@@ -16,6 +16,7 @@ param(
     [switch]$Inventory,
     # Start a run while the guest's own Hub items lie on the floor and in hand.
     [switch]$Travel,
+    [switch]$TubeOverflow,
     # A guest lends loaded guns in the Hub, the host swaps a magazine, and a run starts.
     [switch]$LentGuns,
     # The same, but the guest quits in the Hub with everything still lent.
@@ -163,6 +164,7 @@ $runs = foreach ($role in $roles) {
     if ($Squad) { $info.Environment['RETUBED_COOP_TRIAL_BOTS'] = $Squad }
     if ($env:RETUBED_COOP_TRIAL_DOORLOOK) { $info.Environment['RETUBED_COOP_TRIAL_DOORLOOK'] = '1' }
     if ($Inventory) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = '1' }
+    if ($TubeOverflow -and $Raid -eq 'runs') { $info.Environment['RETUBED_COOP_TRIAL_OVERFLOW'] = '1' }
     if ($Travel) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'travel' }
     if ($LentGuns) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'guns' }
     if ($LentGunsLeave) { $info.Environment['RETUBED_COOP_TRIAL_INVENTORY'] = 'gunsleave' }
@@ -266,6 +268,7 @@ foreach ($run in $runs) {
         elseif ($Raid -eq 'rates') { if ($run.Role -eq 'host') { 'measured the guns' } }
         elseif ($Raid -in 'cost','squadcost') { if ($run.Role -eq 'host') { 'measured the frames' } }
         elseif ($Raid -eq 'rescue') { 'locked up in the raid','in the own save after the raid' }
+        elseif ($Raid -eq 'runs' -and $TubeOverflow) { if ($run.Role -eq 'guest') { 'one automatic tube item in reserve' } else { 'one fresh squad answered', 'no guest tube item' } }
         elseif ($Raid -eq 'runs') { 'went through all levels with everybody rescued' }
         elseif ($Raid -eq 'sounds') { 'heard loud guns across the largest map and small ones not','heard the voice through the game','knows what the speakers play'; $(if ($run.Role -eq 'host') { 'let enemies near the guest be heard','enemies near the guest fall over' } else { 'walked far from the host' }) }
         elseif ($Raid -eq 'trio') {

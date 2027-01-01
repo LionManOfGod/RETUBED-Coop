@@ -21,7 +21,8 @@ namespace RetubedCoop
         internal static void DoorForced(Door door) { if (walker) walker.Forced(door); }
         private void Forced(Door door)
         {
-            var raid = campaign?.Raid;
+            // CampaignTravel owns a raid controller even during a regular campaign.
+            var raid = session?.Raid == true ? campaign?.Raid : null;
             var eyes = session != null ? RaidEyes().ToList() : new List<Vector3> { Singleton<Player>.I.Head.position };
             Func<RaidBots.Kind, Vector3, RaidBots> send = raid != null ? raid.Send : squadsSpawned && !squadsOff && RunSquads.On.Value ? (kind, start) => RunSquads.Send(kind, start, session == null) : (Func<RaidBots.Kind, Vector3, RaidBots>)null;
             BreakIn.Ring(door, AllBots.ToList(), eyes, send);

@@ -12,7 +12,10 @@ namespace RetubedCoop
         internal void StartOwnTrial()
         {
             var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
-            panel.GoToCampaignScreen();
+            CloseOptions();
+            scriptedOpen = true;
+            try { panel.GoToCampaignScreen(); }
+            finally { scriptedOpen = false; }
             var screen = (FacilityCampaignScreen)AccessTools.Field(typeof(FacilityPanel),"_currentScreen").GetValue(panel);
             var mode = System.Linq.Enumerable.Single(ContentLoadManager.GetAssetsOfType<FacilityGameMode>(),
                 x => x.RefId.ToString() == "extref://footlong.base/FacilityGameMode/FGM_Campaign");

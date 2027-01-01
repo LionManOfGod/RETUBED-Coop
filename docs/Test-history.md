@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## After 0.57.5 — campaign tube and alarm
+
+2027-01-01, local development build based on 0.57.5. Ran `./tests/CheckOwnSaves.ps1 -Raid runs -TubeOverflow -Seconds 260` with disposable host and guest profiles, seed -2000510018, simulated headsets at 1.83 m. Logs 170156 and 170206 loaded seven plugins each, with no exceptions or crashes. Both solo roots were unchanged. The offline suite also exited successfully with 222 PASS lines.
+
+- Left a real guest magazine in the extraction tube without pulling the lever. On advancing from Upper Reach to Offices the guest received one copy and the host none. The guest save on disk had 96 items on the first page and the single matching seed on page two. The guest extraction hook now survives scene cleanup until native extraction finishes. This checks successful travel, not a wipe, an interrupted transfer, or the contents of any live player's save.
+- The original alarm search found no free entrance. After searching enemy machines and checking routes to both sides of the door, the campaign request still reached the inactive raid controller and was declined. With campaign dispatch corrected, the host cleared the original squad and called the forced-door handler twice for the same locked Door Warp. One Timmy squad responded from 14 m away. The guest logged the new bots. This test starts at the alarm handler and does not exercise the physical breach.
+- Earlier attempts with a disconnected display failed during Vulkan initialization. Headless and Direct3D trials lacked required shaders. The successful run used the regular Vulkan launcher with a connected display.
+
 ## Co-op 0.57.5 candidate
 
 C4.11 remains open for headset controls and live matchmaking. On 2027-01-01 the original grid replaced the text-only raid buttons. An early screenshot showed two sets of cards. The corrected layout was reviewed after the grid settled. PvE with Back and a fresh selection passed in 139 seconds (141651 and 141701) on the development build.

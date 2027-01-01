@@ -215,6 +215,7 @@ namespace RetubedCoop
                 !ReferenceEquals(__0, Facility.Run?.GetCurrentLevel()?.results?.extractedLoot)) return true;
             if (!OwnSaves.Active || __0 == null) return false;
             var own = GuestTube.Own(__0);
+            if (own.Count > 0) Debug.Log($"[Tube] Sending {own.Count} guest items to the local inventory queue.");
             __0 = own;
             return own.Count != 0;
         }
@@ -696,14 +697,14 @@ namespace RetubedCoop
                 CarriedLoot.Leave(network.Extracted && !network.Raid);
                 scoreboardAt = 0;
                 Ends?.Invoke();
-                leave();
                 if (network.Extracted)
                 {
                     Debug.Log("[Campaign] Party extracting to Hub.");
-                    generated.PlayerEnteredGrinderToHub();
+                    GuestTube.Exit(leave, () => generated.PlayerEnteredGrinderToHub());
                 }
                 else
                 {
+                    leave();
                     Debug.Log("[Campaign] Squad wiped. Ending run.");
                     Singleton<Player>.I.Kill(default);
                 }
@@ -792,9 +793,8 @@ namespace RetubedCoop
                 removed = actorSample = 0;
                 actorStableAt = 0;
                 fingerprint = 2166136261;
-                leave();
                 Debug.Log("[Campaign] Whole party advancing to " + next.level.RefId);
-                generated.PlayerEnteredGrinderToLevel(next);
+                GuestTube.Exit(leave, () => generated.PlayerEnteredGrinderToLevel(next));
                 return true;
             }
             if (continuing)
