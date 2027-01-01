@@ -2,6 +2,14 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Two fresh returns on shuffled Infected Reach
+
+N1.09 passed on 2027-01-01 with `./tests/RepeatHands.ps1 -CompletedProfile 7f63a018-e803-4696-9377-e9df3474be62 -InfectedStarter Guest`. The source is a disposable depth-five victory with one small metal container per account and balances 40 and 0. Only history and orders were copied. Host 092705, original guest 092717 and replacements 092758 and 092824 each loaded one plugin at 1.83 m with clean summaries. Solo guard checked 78 entries in two roots. Co-op SHA256 `7B71112526A44EDA050AC54126EEA983A1650242DFE19143448CCD1D52C0B940`.
+
+The first launch refused the bundled Shuffle 1.18.3 because the smoke gate required 1.17.1. After correcting that gate, the log check still required 1.16.0. The updated verifier passed on the same four logs with the exact bundled 1.18.3 requirement. Both lab and bundled Shuffle DLLs had SHA256 `E6657A12272541E51E34DE7F8B77205D29B4BBA345A600CAEA6E1BA50A3515F9`.
+
+Route changes 1 and 2 occurred at 25,624 and 24,871 ms with shortened presentation waits. Both readers used layout 790D770A, 18 rooms and the host's single locked Starter Meat room at 0,13,0,2. Both recovered 12 items including pistol token 6 (seed 1326589733, live chamber, three live magazine rounds, mount seed 1130320565). Both returned the same loose coin tokens and seeds, 7 (-130002198), 8 (-2052203783), 9 (1089262879), 10 (1588499827). No host drops occurred. The second reader retired one loose coin after the same-frame pickup.
+
 ## Payment during four missing equipment records
 
 N1.07 passed on 2027-01-01 with `./tests/OutfitLoss.ps1 -ThirdObserver -BurstPayment`. Host 092220, guest 092233 and observer 092245 each loaded one 0.57.1 plugin at 1.83 m with zero exceptions or crashes. DLL SHA256 `198D1E644C5445BEF5EA39392F2EFCCC016C8114D0AA0E9F9C80710C555B6C68`. The first run at 091951 failed the host storage check because the funding fixture reused its deposit ID. The rerun used independent IDs.
