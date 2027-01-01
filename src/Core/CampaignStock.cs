@@ -244,7 +244,8 @@ namespace RetubedCoop
         // Implemented only by the test assembly. The game build omits both calls.
         partial void ObserveDebit(bool committed);
 
-        internal bool Purchase(Wallets wallets,ulong buyer,bool host,int price,string key,Restock rule,Box[] remaining, Delivery[] batch = null)
+        internal bool Purchase(Wallets wallets,ulong buyer,bool host,int price,string key,Restock rule,Box[] remaining, Delivery[] batch = null,
+            Action stagedSale = null)
         {
             RequireClean();
             if (price < 0 || price > wallets.Balance(buyer)) return false;
@@ -273,7 +274,7 @@ namespace RetubedCoop
                 return wallets.Withdraw(buyer,price,() =>
                 {
                     ObserveDebit(false);
-                    Commit(next,goods:goods);
+                    Commit(next,goods:goods,stagedSale:stagedSale);
                     ObserveDebit(true);
                     return true;
                 });
@@ -318,7 +319,7 @@ namespace RetubedCoop
         }
 
         private void Commit(Dictionary<string,(Restock Rule,Box[] Boxes)> next,Payment? payment = null,
-            Dictionary<Guid,Delivery> goods = null)
+            Dictionary<Guid,Delivery> goods = null, Action stagedSale = null)
         {
             goods ??= deliveries;
             if (next.Count > 128) throw new InvalidDataException("Too many campaign shops.");
@@ -370,6 +371,7 @@ namespace RetubedCoop
                 writer.Flush();
                 file.Flush(true);
             }
+            stagedSale?.Invoke();
             if (File.Exists(path)) File.Replace(pending,path,NeedsRecovery ? null : path+".bak");
             else File.Move(pending,path);
             stores = next;

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$BlockedHandoff,[switch]$SplitPurchase,[switch]$Scoop,[switch]$MovedOutlet,[hashtable]$BundleResult)
+param([guid]$ResumeFixture,[switch]$Cash,[switch]$Bundle,[switch]$Trade,[switch]$Deposit,[switch]$BeforeCredit,[switch]$Partial,[switch]$Handoff,[switch]$BlockedHandoff,[switch]$SplitPurchase,[switch]$DuringCheckout,[switch]$Scoop,[switch]$MovedOutlet,[hashtable]$BundleResult)
 $checkBundle = $Scoop -or $Partial -or $Handoff
 if ($BlockedHandoff) {
     if (!$Handoff -or !$ResumeFixture -or $ResumeFixture -eq [guid]::Empty -or
@@ -24,6 +24,7 @@ if ($MovedOutlet) {
 }
 if ($Deposit -and ($Bundle -or $Trade)) { throw 'Use -Deposit separately.' }
 if ($Deposit) { $Cash = [switch]$true }
+if ($DuringCheckout -and ($Cash -or $Trade -or $SplitPurchase)) { throw 'Interrupt a single merchandise sale only.' }
 if ($SplitPurchase -and ($Cash -or $Trade)) { throw 'Use -SplitPurchase for merchandise only.' }
 if ($Trade -and $Cash) { throw 'Trade and cash use separate fixtures.' }
 if ($Bundle -and !$Cash) { throw 'Use -Bundle with -Cash.' }
@@ -35,6 +36,7 @@ $proof = "$lab/purchase-$fixture"
 $vars = @{
     RETUBED_COOP_TRIAL_PURCHASE = 'write'
     RETUBED_COOP_TRIAL_BLOCKED_HANDOFF = ''
+    RETUBED_COOP_TRIAL_CHECKOUT_WRITE = [int]$DuringCheckout.IsPresent
     RETUBED_COOP_TRIAL_SPLIT_PURCHASE = [int]$SplitPurchase.IsPresent
     RETUBED_COOP_TRIAL_MOVED_ATM = [int]$MovedOutlet.IsPresent
     RETUBED_COOP_TRIAL_SCOOP = [int]$Scoop.IsPresent
@@ -80,7 +82,9 @@ try {
             }
             Stop-Process -InputObject $game -Force
             if (!$game.WaitForExit(10000)) { throw 'Checkout host still running.' }
-            'PASS interrupted disposable host after checkout'
+            if ([IO.File]::ReadAllText("$proof/committed").StartsWith('refund ')) {
+                'PASS interrupted disposable host during checkout before stock replacement'
+            } else { 'PASS interrupted disposable host after checkout' }
         }
         try {
             & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fixture
@@ -94,6 +98,75 @@ try {
     Copy-Item -LiteralPath "$proof/committed" -Destination $dir.FullName
     & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $fixture -NewProfile $fresh
     $slot = "$lab/PairHost/profiles/$fresh/coop/slot-1"
+    if ($DuringCheckout) {
+        $message = [IO.File]::ReadAllText("$proof/committed")
+        if ($message -cnotmatch '^refund ([1-9]\d*) ([1-9]\d*) ([1-9]\d*) (\S+) ([a-f0-9]{32})$') {
+            throw 'Missing staged checkout evidence.'
+        }
+        $product = [uint32]$Matches[1]
+        $price = [int]$Matches[2]
+        $count = [int]$Matches[3]
+        $shop = $Matches[4]
+        $delivery = [guid]::ParseExact($Matches[5],'N')
+        $buyer = @(Get-ChildItem "$slot/guests/*.account")
+        if ($buyer.Count -ne 1) { throw 'Expected a single guest account.' }
+        $name = $buyer[0].Name
+        $owner = [guid]::ParseExact($buyer[0].BaseName,'N')
+        $account = [IO.File]::ReadAllBytes("$slot/guests/$name")
+        $intent = [IO.File]::ReadAllBytes("$slot/stores.bin")
+        $offset = $intent.Length - 25
+        $saved = [IO.File]::ReadAllBytes("$slot/stores.bin.bak")
+        if ($offset -ne $saved.Length -or [BitConverter]::ToUInt32($intent,0) -ne 0x324B5453 -or
+            [guid]::new([byte[]]$intent[$offset..($offset+15)]) -ne $owner -or $intent[$offset+16] -ne 0 -or
+            [BitConverter]::ToInt32($intent,$offset+17) -ne $price -or [BitConverter]::ToInt32($intent,$offset+21) -ne 0 -or
+            [BitConverter]::ToInt32($account,20) -ne 0) { throw 'Missing matching debit and pending guest payment.' }
+        if ([BitConverter]::ToUInt32($saved,0) -ne 0x314B5453 -or [BitConverter]::ToInt32($saved,4) -ne 1) {
+            throw 'Expected one original saved shop.'
+        }
+        $intent[3] = [byte][char]'1'
+        if (![Linq.Enumerable]::SequenceEqual([byte[]]$intent[0..($offset-1)],$saved)) { throw 'Original stock changed during debit.' }
+        $expectedStock = (Get-FileHash "$slot/stores.bin.bak").Hash
+        $expectedAccount = (Get-FileHash "$slot/guests/$name.bak").Hash
+        $debit = (Get-FileHash "$slot/guests/$name").Hash
+        [BitConverter]::GetBytes($price).CopyTo($account,20)
+        if (![Linq.Enumerable]::SequenceEqual($account,[IO.File]::ReadAllBytes("$slot/guests/$name.bak"))) {
+            throw 'Checkout changed more than the wallet.'
+        }
+        $sale = [IO.BinaryReader]::new([IO.File]::OpenRead("$slot/stores.bin.new"))
+        try {
+            if ($sale.ReadUInt32() -ne 0x334B5453 -or $sale.ReadInt32() -ne 1 -or $sale.ReadString() -cne $shop -or
+                $sale.ReadByte() -eq 0 -or $sale.ReadInt32() -ne ($count-1)) { throw 'Missing staged shelf change.' }
+            for ($i=1; $i -lt $count; ++$i) { $null = $sale.ReadBytes(40); $null = $sale.ReadString() }
+            if ($sale.ReadInt32() -ne 1 -or [guid]::new($sale.ReadBytes(16)) -ne $delivery -or
+                $sale.ReadString() -cne $shop -or $sale.ReadUInt32() -ne $product -or
+                $sale.BaseStream.Length-$sale.BaseStream.Position -ne 28) { throw 'Missing staged delivery.' }
+        } finally { $sale.Dispose() }
+        Write-Host "PASS interrupted before replacement with $count original boxes, intent $price to 0, one staged unit $product."
+        $env:RETUBED_COOP_TRIAL_PURCHASE = 'read'
+        $env:RETUBED_COOP_TRIAL_STORE = '0'
+        $env:RETUBED_COOP_TRIAL_CHECKOUT_WRITE = '0'
+        foreach ($pass in 1,2) {
+            if ($pass -eq 2) {
+                $next = [guid]::NewGuid()
+                & "$PSScriptRoot/RestorePair.ps1" -SourceProfile $fresh -NewProfile $next
+                $fresh = $next
+                $slot = "$lab/PairHost/profiles/$fresh/coop/slot-1"
+                $dir = New-Item -ItemType Directory -Path "$lab/purchase-$fresh"
+                Copy-Item -LiteralPath "$proof/committed" -Destination $dir.FullName
+            }
+            $env:RETUBED_COOP_PURCHASE_LAB = $dir.FullName
+            & "$project/scripts/Start-Hub.ps1" -Pair -Campaign -Session $fresh
+            if ((Get-FileHash "$slot/guests/$name").Hash -ne $expectedAccount -or
+                (Get-FileHash "$slot/guests/$name.bak").Hash -ne $debit -or
+                (Get-FileHash "$slot/stores.bin").Hash -ne $expectedStock -or
+                (Test-Path -LiteralPath "$slot/stores.bin.new") -or
+                [IO.File]::ReadAllText("$dir/observed") -cne "$product" -or
+                [IO.File]::ReadAllText("$dir/collected") -cne "$product" -or
+                [IO.File]::ReadAllText("$dir/finished") -cne 'seen') { throw "Refund or stock mismatch on open $pass." }
+            Write-Host "PASS checkout open $pass restored the funded account and original shelves without a delivery."
+        }
+        return
+    }
     if ($Trade) {
         $decision = "$slot/trade.pending"
         $staged = @(Get-ChildItem "$slot/guests/*.account.trade")

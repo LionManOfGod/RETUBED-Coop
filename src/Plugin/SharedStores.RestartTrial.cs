@@ -172,6 +172,54 @@ namespace RetubedCoop
             Debug.Log("[ShopCold] PASS host product=2439917064 count=1 remaining=16 reopens=2 receipts=0");
         }
 
+        private Action PrepareInterruptedSale(Store shop,ulong buyer,int amount,CampaignStock.Delivery unit)
+        {
+            if (!FieldVendos.TrialProfile("Host") || guest || buyer != session.Tracks.Keys.Single() ||
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PURCHASE") != "write" ||
+                amount <= 0 || wallets.Balance(buyer) != amount || records.Deliveries.Count != 0 ||
+                Rule(shop) == CampaignStock.Restock.Always)
+                throw new InvalidOperationException("Expected a funded guest purchase on persistent trial shelves.");
+            var before = shelves.Where(p => p.Key && p.Key.store == shop).Select(p => p.Value).ToArray();
+            if (before.Length < 2 || !before.Any(b => b.Offer.Product == unit.Product))
+                throw new InvalidOperationException("Missing original shelf.");
+            var saved = records.Reopen().Read(Key(shop));
+            if (saved == null || !before.SequenceEqual(saved))
+                throw new InvalidOperationException("Missing pre-sale inventory.");
+            return () =>
+            {
+                Debug.Log($"[Store] Staged checkout product={unit.Product} price={amount} boxes={before.Length}");
+                Signal("committed",$"refund {unit.Product} {amount} {before.Length} {unit.Shop} {unit.Id:N}");
+                System.Threading.Thread.Sleep(15000);
+                throw new TimeoutException("Checkout write watcher failed.");
+            };
+        }
+
+        private bool VerifyRefund(string[] proof,uint content)
+        {
+            int amount = int.Parse(proof[2]), count = int.Parse(proof[3]);
+            if (shared.States().Any(x => x.Content == content))
+                throw new InvalidOperationException("Unpaid product present after refund.");
+            if (!shared.States().Any(x => x.Stock.Product == content && x.Stock.Price == amount)) return false;
+            if (guest)
+            {
+                if (session.LocalBalance == amount && !File.Exists(Proof("observed")))
+                    Signal("observed",content.ToString());
+            }
+            else if (File.Exists(Proof("observed")))
+            {
+                var disk = records.Reopen();
+                var expected = disk.Read(proof[4]);
+                var actual = shelves.Where(x => x.Key && Key(x.Key.store) == proof[4]).Select(x => x.Value).ToList();
+                if (expected?.Count != count || actual.Count != count || !expected.All(b => actual.Remove(b)) ||
+                    disk.Deliveries.Count != 0 || wallets.Balance(session.LocalId) != 0 ||
+                    wallets.Balance(session.Tracks.Keys.Single()) != amount)
+                    throw new InvalidOperationException("Refund changed shelves, delivery count or balances.");
+                Debug.Log($"[Store] PASS restored {count} original boxes and guest balance {amount} without delivery.");
+                Signal("collected",content.ToString());
+            }
+            return false;
+        }
+
         internal bool CheckRestart(Player player,string phase,bool coldStarter = false)
         {
             if (phase == "write") return guest && File.Exists(Proof("committed"));
@@ -196,6 +244,7 @@ namespace RetubedCoop
                 Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_PARTIAL") == "1"))
                 throw new InvalidOperationException("Unexpected Starter replay fixture.");
             uint content = uint.Parse(proof[1]);
+            if (proof[0] == "refund") return VerifyRefund(proof,content);
             if (proof[0] == "deposit")
             {
                 if (shared.States().Any(x => x.Content == content))

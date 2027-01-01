@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Checkout before stock replacement
+
+C4.03 passed on January 1, 2027 on a disposable desktop pair (post-0.57.2 SHA256 EF01D436ABE9AD94CFBCB63CC482207CBE62B0F0A9C77293944BE22D32068C7E). Fresh persistent shops now save their initial shelves before the first paid sale. In `./tests/StoreRestart.ps1 -DuringCheckout` the watcher stopped host 112847 after the game flushed the new stock file but before it replaced the payment intent. Guest 112859 had a 250 to 0 debit. The pending file still held all four original boxes and identified the buyer. The staged replacement had three boxes and one delivery of product 101261473. Reopens 112929/112941 and 113006/113018 restored the exact funded account and original stock bytes, the same four visible shelf entries and no free delivery. The account backup stayed at the debited amount, with no second refund.
+
+After commitment, `CheckShopRestore.ps1 -ReplayCheckout` on 113055/113108 preserved the 420-unit Starter payment and source profiles. Pickup failed under a lock and succeeded once on retry. `StoreRestart.ps1 -SplitPurchase` on 113143/113156 and 113224/113237 recovered only the uncollected unit after guest pickup of its twin. All twelve processes loaded the mod at 1.83 m with no exceptions. Solo guards matched 78 entries. The interruption checks intentionally terminate only the disposable game host. Normal-play boxed inventory and physical unboxing remain under C4.07.
+
 ## Task storage outage during extraction
 
 C2.11 passed on January 1, 2027 with `./tests/CheckTaskOutage.ps1` on a post-0.57.2 desktop build (SHA256 E0B5E9E30496BF7A903022AE22FAB2EE64EF099B8C7D8CE3EA113DF4C136C1BE). Host 111107 kept the prior readable WorkOrders file byte-identical while a read handle denied replacement from the first facility through the Hub return. Guest 111119 closed its socket after the first blocked Hub save and stayed disconnected for two more failures. The pending native save held exactly one completion of wo_017. After the handle closed the host installed one completion before the guest reconnected. Both players received the 100 XP payment once.

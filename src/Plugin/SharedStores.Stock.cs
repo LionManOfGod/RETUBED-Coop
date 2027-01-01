@@ -114,6 +114,14 @@ namespace RetubedCoop
             var rule = Rule(shop);
             if (!shared.Catalog.TryGetId(sold.Contents,out uint product)) return false;
             string key = Key(shop);
+            // A fresh shop may have no disk record. Preserve the exact roll
+            // before a first debit so recovery cannot reroll the refunded box.
+            if (price > 0 && rule != CampaignStock.Restock.Always && records.Read(key) == null)
+            {
+                if (!shelves.ContainsKey(sold)) return false;
+                records.Save(key,rule,shelves.Where(pair => pair.Key && pair.Key.store == shop)
+                    .Select(pair => pair.Value).ToArray());
+            }
             if (made == null) return records.Purchase(wallets,buyer,buyer == session.LocalId,price,key,rule,remaining);
             var batch = new CampaignStock.Delivery[made.Count];
             for (int i=0;i<batch.Length;i++)
@@ -124,7 +132,10 @@ namespace RetubedCoop
                 batch[i] = new CampaignStock.Delivery(Guid.NewGuid(),key,product,
                     new TrackedPose(p.x,p.y,p.z,q.x,q.y,q.z,q.w));
             }
-            if (!records.Purchase(wallets,buyer,buyer == session.LocalId,price,key,rule,remaining,batch)) return false;
+            Action staged = null;
+            if (trial && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_CHECKOUT_WRITE") == "1")
+                staged = PrepareInterruptedSale(shop,buyer,price,batch.Single());
+            if (!records.Purchase(wallets,buyer,buyer == session.LocalId,price,key,rule,remaining,batch,staged)) return false;
             for (int i=0;i<batch.Length;i++) Track(made[i].GetComponent<Interactable>(),batch[i].Id);
             return true;
         }
