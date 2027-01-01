@@ -172,6 +172,15 @@ namespace RetubedCoop
             return enemy != 0;
         }
         internal IEnumerable<RemoteTarget> TrialTargets => targets.Values;
+        internal string TrialReturnActors()
+        {
+            if (Count == 0 || guest && (views.Count != session.Enemies.Count ||
+                !views.Keys.All(session.Enemies.ContainsKey))) return null;
+            IEnumerable<EnemySnapshot> actors = guest ? session.Enemies.Values.Select(t => t.Latest) : sources.Values;
+            return string.Join(",",actors.OrderBy(a => a.Id).Select(a =>
+                $"{a.Id}/{a.Body}/{a.Weapon}/{a.Spare}/{a.Dead}/{a.Severed}/{a.Hidden}"));
+        }
+
         internal string TrialCount => $"{views.Count}/{sources.Count}/{string.Join(",", session.Enemies.Values.Select(v => v.Latest.Links[1].X.ToString("F0") + ":" + v.Latest.Links[1].Z.ToString("F0")))}";
         internal string TrialNear(Vector3 near)
         {

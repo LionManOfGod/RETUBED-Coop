@@ -5,9 +5,11 @@ param(
     [Parameter(ParameterSetName='Replay')][datetime]$VerifyUntil,
     [switch]$SecondFacility,
     [switch]$Downed,
+    [switch]$Mismatch,
     [ValidateSet('Guest','Host')][string]$InfectedStarter
 )
 $ErrorActionPreference = 'Stop'
+if ($Mismatch -and !$Downed) { throw 'Use -Mismatch with -Downed.' }
 if ($Downed -and (!$SecondFacility -or $InfectedStarter -ne 'Host')) { throw 'Use -Downed with -SecondFacility -InfectedStarter Host.' }
 $project = Split-Path -Parent $PSScriptRoot
 $lab = "$project/build/lab"
@@ -35,6 +37,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
         RETUBED_COOP_TRIAL_REJOIN = 'write'
         RETUBED_COOP_TRIAL_REJOIN_SECOND = [int]$SecondFacility.IsPresent
         RETUBED_COOP_TRIAL_DISCONNECT = '1'
+        RETUBED_COOP_TRIAL_TRY_MISMATCH = [int]$Mismatch.IsPresent
         RETUBED_COOP_TRIAL_REJOIN_DOWN = [int]$Downed.IsPresent
         RETUBED_COOP_TRIAL_GUN_GRID = '1'
     }
@@ -71,14 +74,47 @@ if ($PSBoundParameters.ContainsKey('VerifyUntil')) {
     if ($VerifyUntil -le $VerifySince) { throw 'Invalid shuffled restart replay window.' }
     $window.VerifyUntil = $VerifyUntil
 }
-& "$PSScriptRoot/GuestRestart.ps1" @window -SecondFacility:$SecondFacility
+
 $logs = @(foreach ($role in 'Host','Guest') {
     $runs = @(Get-ChildItem -LiteralPath "$lab/Pair$role/logs" -Filter 'player_*.log' -File |
         Where-Object { $_.CreationTime -ge $VerifySince -and (!$VerifyUntil -or $_.CreationTime -lt $VerifyUntil) } |
         Sort-Object CreationTimeUtc)
+    if ($Mismatch -and $role -eq 'Guest') {
+        if ($runs.Count -ne 3 -or $runs[0].LastWriteTimeUtc -ge $runs[1].CreationTimeUtc -or
+            $runs[1].LastWriteTimeUtc -ge $runs[2].CreationTimeUtc) { throw 'Expected three independent guest processes.' }
+        $failed = $runs[1]
+        $runs = $runs[0,2]
+    }
     if ($runs.Count -ne $(if ($role -eq 'Host') { 1 } else { 2 })) { throw "Unexpected shuffled $role process count." }
     $runs
 })
+if ($Mismatch) {
+    $bad = Get-Content -LiteralPath $failed.FullName
+    $summary = Get-Content -LiteralPath "$($failed.FullName).summary.txt" -TotalCount 3
+    $refusal = @($bad -cmatch '^\[Rejoin\] PASS refused layout ')
+    if ($summary[1] -cne 'exceptions: 0 (0 distinct)' -or $summary[2] -cne 'no crash' -or
+        $bad -cmatch '^\[(?:Error|Fatal)|Saved guest return ticket|Restored guest position|Returned to last tracked|Applied host health|PASS live facility' -or
+        $refusal.Count -ne 1 -or $refusal[0] -cnotmatch 'expected=([A-F0-9]{8}) received=([A-F0-9]{8}) stage=1 owner=([1-9]\d*)$') {
+        throw 'Invalid refused layout evidence.'
+    }
+    $expectedLayout,$wrongLayout,$failedOwner=$Matches[1],$Matches[2],$Matches[3]
+    $loaded = @(Get-Content $logs[2].FullName | Where-Object { $_ -cmatch '^\[Campaign\] Generated seed=' })
+    if ($expectedLayout -ceq $wrongLayout -or $loaded.Count -ne 1 -or !$loaded[0].EndsWith("layout=$expectedLayout") -or
+        @($bad -ceq $loaded[0].Replace("layout=$expectedLayout","layout=$wrongLayout")).Count -ne 1 -or
+        !(Select-String -LiteralPath $logs[2].FullName -SimpleMatch "PASS downed return stage=1 owner=$failedOwner " -Quiet)) {
+        throw 'Different stage or owner after rejected layout.'
+    }
+    $tickets = foreach ($run in $logs[1],$failed) {
+        $paths = @(Get-Content $run.FullName | Where-Object { $_ -cmatch '^\[Recomp\] user data folder ' })
+        if ($paths.Count -ne 1 -or $paths[0] -cnotmatch 'PairGuest[\\/]profiles[\\/]([a-f0-9-]{36})$') { throw 'Missing ticket profile.' }
+        $root = "$lab/PairGuest/profiles/$([guid]$Matches[1])"
+        (Get-FileHash -LiteralPath "$root/coop/guest.ticket").Hash
+    }
+    if ($tickets[0] -ne $tickets[1]) { throw 'Rejected reader changed its ticket.' }
+    $window.RejectedLayout = $failed.Name
+    Write-Host "PASS refused $wrongLayout before input and recovered $expectedLayout on the same guest."
+}
+& "$PSScriptRoot/GuestRestart.ps1" @window -SecondFacility:$SecondFacility
 if ($logs[0].CreationTimeUtc -ge $logs[1].CreationTimeUtc -or $logs[0].LastWriteTimeUtc -le $logs[2].CreationTimeUtc) {
     throw 'Expected one continuous shuffled host through guest replacement.'
 }

@@ -704,6 +704,15 @@ namespace RetubedCoop
                         if (trial) appearance?.ObserveBlockedTrial(session.WaitingForGear);
                     }
                     UpdateGuestReturn();
+                    if (smoke && guest && campaign.RejectedTrialLayout)
+                    {
+                        if (!session.TravelFailed || session.Playing || trialDrops.Count != 0 || rejoinedAt != 0)
+                            throw new InvalidOperationException("Mismatched guest changed equipment or entered play.");
+                        StopSession();
+                        enabled = false;
+                        StartCoroutine(QuitAfterCleanup());
+                        return;
+                    }
                     if (campaign.Rejoining != null && session.TravelFailed && (!smoke || RejoinTrial == "offline"))
                     {
                         AbortGuestReturn();
@@ -1512,12 +1521,37 @@ namespace RetubedCoop
                     if (guest && TradeExtract && ReleasedPurchase != 0 && InterruptedPurchase()) return;
                     if (RejoinTrial == "read" || (!guest && sawDisconnect))
                     {
+                        if (guest && DownedRestart && (session.LocalHealth?.Phase != Life.Down || session.CanInteract(session.LocalId)))
+                            throw new InvalidOperationException("Downed guest gained input before reconciliation.");
                         if (guest && ColdRescueTrial) campaign.Doors.CheckReplayDeadline(now);
                         if (session.Tracks.Count == 0 || (guest ? !session.LocalHealth.HasValue :
                             session.RouteChanges < (RepeatHandsTrial ? 2 : 1) || session.Accepted < resumedPackets + 20)) return;
                         if (guest && (now < 1000 + rejoinedAt || !TradePeerReady)) return;
                         if (guest && handTrade && (!handFollowing || now < purchaseAt + 1200)) return;
                         if (guest && ColdRescueTrial && !campaign.Doors.ColdReplayReady()) return;
+                        if (DownedRestart)
+                        {
+                            var owner = guest ? session.LocalId : session.Tracks.Keys.Single();
+                            if (!FieldVendos.TrialProfile(guest ? "Guest" : "Host"))
+                                throw new InvalidOperationException("Expected isolated downed return.");
+                            var folder = new DirectoryInfo(Environment.GetEnvironmentVariable("RETUBED_COOP_DATA"));
+                            string ready = Path.Combine(folder.Parent.Parent.Parent.FullName,"downed-return-"+owner);
+                            if (returnDeadline == 0) returnDeadline = now + 15000;
+                            var actors = enemies.TrialReturnActors();
+                            var board = wrist.TrialReturnOrders(session);
+                            if (now > returnDeadline)
+                                throw new TimeoutException($"Downed evidence timeout guest={guest} actors={enemies.Count} board={board != null} ready={File.Exists(ready)}");
+                            if (actors == null || board == null || (!guest && !File.Exists(ready)) ||
+                                !campaign.VerifyActors(guest,enemies)) return;
+                            var tokens = session.ReturnTokens(owner);
+                            if (session.CanInteract(owner) || tokens.Length != 8 || (guest && !trialDrops.SetEquals(tokens)))
+                                throw new InvalidOperationException("Changed downed permissions or transferred items.");
+                            if (guest)
+                            {
+                                using var marker = new FileStream(ready,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                            }
+                            Logger.LogInfo($"[Rejoin] Verified downed state owner={owner} tokens={string.Join(",",tokens)} orders={board} actors={actors}");
+                        }
                         if (TradeExtract && !ExtractPurchase(now)) return;
                         if (ParkedRewardTrial && guest)
                         {
@@ -1953,6 +1987,7 @@ namespace RetubedCoop
                 Quaternion.Slerp(marker.rotation, rotation, blend));
         }
 
+        private long returnDeadline;
         private bool DownedRestart => smoke && RejoinTrial != null && session.StageNumber == 1 &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_REJOIN_DOWN") == "1";
 

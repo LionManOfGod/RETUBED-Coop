@@ -102,6 +102,7 @@ namespace RetubedCoop
         }
 
         internal GuestTicket Rejoining;
+        internal bool RejectedTrialLayout;
         // Joins a running level for the first time, with what they had in the Hub.
         internal bool Newcomer;
 
@@ -933,6 +934,15 @@ namespace RetubedCoop
             if (!guest && FirstOfKept && Visited != null) FacilityLoot.Empty(Visited);
             Loot = new FacilityLoot(Add);
             BindExit();
+            bool mismatch = smoke && guest && Rejoining != null && FieldVendos.TrialProfile("Guest") &&
+                Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LAYOUT_MISMATCH") == "1";
+            if (mismatch)
+            {
+                if (fingerprint != Rejoining.Layout || session.StageNumber != 1 || originalLayout.HasValue)
+                    throw new InvalidOperationException("Expected a matching second floor before injecting a layout difference.");
+                // Simulate a different generated layout only in this reader's report.
+                fingerprint ^= 1u;
+            }
             Debug.Log($"[Campaign] Generated seed={run.seed} level={run.GetCurrentLevel().level.RefId} rooms={map.rooms.Count} layout={fingerprint:X8}");
             if (originalLayout.HasValue)
             {
@@ -942,6 +952,13 @@ namespace RetubedCoop
             }
             if (Rejoining != null) session.CheckLoadedFacility(fingerprint,now);
             else session.ConfirmLayout(fingerprint);
+            if (mismatch)
+            {
+                if (!session.TravelFailed || session.Playing || session.RejoinLayoutVerified || session.LocalHealth.HasValue)
+                    throw new InvalidOperationException("Mismatched reader activated.");
+                RejectedTrialLayout = true;
+                Debug.Log($"[Rejoin] PASS refused layout expected={Rejoining.Layout:X8} received={fingerprint:X8} stage={session.StageNumber} owner={session.LocalId}");
+            }
             generated = facility;
             reported = true;
             Loading.Step("counting");

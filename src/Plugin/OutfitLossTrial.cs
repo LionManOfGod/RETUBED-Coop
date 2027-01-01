@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 
 namespace RetubedCoop
@@ -10,6 +11,9 @@ namespace RetubedCoop
             Environment.GetEnvironmentVariable("RETUBED_COOP_PAIR") == "1" &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_DISCONNECT") == "1" &&
             Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_OUTFIT_LOSS") == "1";
+
+        internal uint[] ReturnTokens(ulong owner) =>
+            transferredWear.Where(p => p.Item1 == owner).Select(p => p.Item2).OrderBy(token => token).ToArray();
 
         internal bool BurstPayment { get; set; }
         private uint? interrupted;

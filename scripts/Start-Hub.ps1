@@ -227,6 +227,23 @@ try {
                 & $script -Pair -FacilityShuffle:$withShuffle -Rifle:$withRifle -Threat:$withThreat -ReturnFire:$withReply -Revive:$withRevive -Handoff:$withHandoff -Pistol:$withPistol -Magazine:$withMagazine -Campaign:$withCampaign -Bank:$withBank -Combat:$withCombat -HostAddress '127.0.0.1' -Session $id -Root $install
                 if ($withCampaign -and $env:RETUBED_COOP_TRIAL_REJOIN -eq 'write') {
                     $profiles = Join-Path (Split-Path -Parent (Split-Path -Parent $script)) 'build/lab/PairGuest/profiles'
+                    if ($env:RETUBED_COOP_TRIAL_TRY_MISMATCH -eq '1') {
+                        $failedReader = [guid]::NewGuid()
+                        $failedRoot = New-Item -ItemType Directory -Path "$profiles/$failedReader" -ErrorAction Stop
+                        $before = (Get-FileHash -LiteralPath "$profiles/$id/coop/guest.ticket").Hash
+                        Copy-Item -LiteralPath "$profiles/$id/coop" -Destination $failedRoot.FullName -Recurse -ErrorAction Stop
+                        $env:RETUBED_COOP_TRIAL_REJOIN = 'read'
+                        $env:RETUBED_COOP_TRIAL_MENU = '1'
+                        $env:RETUBED_COOP_TRIAL_LAYOUT_MISMATCH = '1'
+                        try {
+                            & $script -Pair -FacilityShuffle:$withShuffle -Campaign -HostAddress '127.0.0.1' -Session $failedReader -Root $install
+                        } finally { $env:RETUBED_COOP_TRIAL_LAYOUT_MISMATCH = $null }
+                        foreach ($candidate in $failedReader,$id) {
+                            if ((Get-FileHash -LiteralPath "$profiles/$candidate/coop/guest.ticket").Hash -cne $before) {
+                                throw 'Return ticket changed during layout rejection.'
+                            }
+                        }
+                    }
                     $readers = if ($env:RETUBED_COOP_TRIAL_REPEAT_HANDS -eq '1') { 2 } else { 1 }
                     for ($reader=0; $reader -lt $readers; $reader++) {
                         $fresh = [guid]::NewGuid()
@@ -367,6 +384,13 @@ try {
     } elseif ($gameExitCode) { throw "Hub exited with code $gameExitCode" }
     if ($Smoke) {
         $log = Get-ChildItem $logs -Filter 'player_*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($Campaign -and $Pair -and $HostAddress -and $env:RETUBED_COOP_TRIAL_LAYOUT_MISMATCH -eq '1') {
+            if (!$log -or $log.CreationTime -lt $started -or
+                @(Select-String -LiteralPath $log.FullName -SimpleMatch '[Rejoin] PASS refused layout ').Count -ne 1) {
+                throw 'Missing layout refusal.'
+            }
+            return
+        }
         if ($Campaign -and $Pair -and $env:RETUBED_COOP_TRIAL_REPLACEMENT -ceq "$Session") {
             $proof = if ($HostAddress) { 'stayed in Hub' } else { 'refused' }
             if (!$log -or $log.CreationTime -lt $started -or

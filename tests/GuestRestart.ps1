@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([datetime]$VerifySince, [switch]$Downed, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradeHand, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [switch]$BeforeCredit, [switch]$BlockedTube, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture)
+param([datetime]$VerifySince, [switch]$Downed, [ValidatePattern('^player_\d{8}_\d{6}\.log$')][string]$RejectedLayout, [switch]$KeepEquipment, [switch]$Stacks, [switch]$HandStacks, [switch]$PrivateGrid, [switch]$OfflineHost, [switch]$SecondFacility, [switch]$ParkedReward, [switch]$VerifyDrops, [switch]$EarlyReturn, [datetime]$VerifyUntil, [switch]$ColdReturn, [switch]$ShortSlides, [switch]$TradeHand, [switch]$TradePark, [switch]$HostPickup, [switch]$DelayConfirmation, [switch]$TradeExtract, [switch]$InterruptExtract, [switch]$PendingExtraction, [switch]$CheckObjectives, [switch]$ArmsOrder, [switch]$BeforeCredit, [switch]$BlockedTube, [hashtable]$TradeResult, [switch]$RescueRelease, [switch]$RescueDeparture)
 $ErrorActionPreference = 'Stop'
 if ($Downed -and (!$VerifySince -or !$SecondFacility)) { throw "Downed evidence requires a shuffled second facility replay." }
 $project = Split-Path -Parent $PSScriptRoot
@@ -427,6 +427,13 @@ try {
     foreach ($role in @('Host','Guest')) {
         $sessions = @(Get-ChildItem "$project/build/lab/Pair$role/logs/player_*.log" |
             Where-Object { $_.CreationTime -ge $started -and (!$VerifyUntil -or $_.CreationTime -lt $VerifyUntil) } | Sort-Object CreationTime)
+        if ($RejectedLayout -and $role -eq 'Guest') {
+            if (!$Downed -or $sessions.Count -ne 3 -or $sessions[1].Name -cne $RejectedLayout -or
+                !(Select-String -LiteralPath $sessions[1].FullName -SimpleMatch '[Rejoin] PASS refused layout ' -Quiet)) {
+                throw 'Unexpected rejected guest.'
+            }
+            $sessions = $sessions[0,2]
+        }
         if ($sessions.Count -ne $(if ($role -eq 'Host') { 1 } else { 2 })) {
             throw "Unexpected $role process count."
         }
@@ -468,6 +475,23 @@ try {
         $park = @(Select-String -LiteralPath $logs[0].FullName -Pattern '\[Rejoin\] Downed original guest before parking stage=1 owner=([1-9]\d*)$')
         if ($park.Count -ne 1) { throw 'Missing original guest fall.' }
         $owner = $park[0].Matches[0].Groups[1].Value
+        $proofs = foreach ($index in 0,2) {
+            $matchesFound = @(Select-String -LiteralPath $logs[$index].FullName -SimpleMatch '[Rejoin] Verified downed state ')
+            if ($matchesFound.Count -ne 1 -or $matchesFound[0].Line -cnotmatch
+                "\[Rejoin\] Verified downed state owner=$owner tokens=([1-9]\d*(?:,[1-9]\d*){7}) orders=([1-9]\d*/[1-9]\d*/[A-F0-9]{64}) actors=([0-9,TrueFals/]+)$") {
+                throw 'Missing downed guest state proof.'
+            }
+            $gear,$board,$roster = $Matches[1],$Matches[2],$Matches[3]
+            $actors = @($roster -split ',')
+            if (@($gear.Split(',') | Sort-Object -Unique).Count -ne 8 -or
+                $actors -cnotmatch '^[1-9]\d*/[1-9]\d*/\d+/\d+/(True|False)/\d+/\d+$' -or
+                @($actors | ForEach-Object { $_.Split('/')[0] } | Sort-Object -Unique).Count -ne $actors.Count) {
+                throw 'Invalid gear or actor roster after downed return.'
+            }
+            "$gear $board $roster"
+        }
+        if ($proofs[0] -cne $proofs[1]) { throw 'Changed equipment, objectives or enemies after downed return.' }
+        Write-Host "PASS matched $($actors.Count) enemies, eight gear tokens and $($board.Split('/')[1]) objectives while input stayed blocked."
         $reader = Get-Content -LiteralPath $logs[2].FullName
         $health = @($reader -cmatch 'Applied host health revision ')
         if ($health.Count -ne 1 -or $health[0] -cnotmatch 'Applied host health revision [1-9]\d*: 0 \(Down\)$' -or

@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Downed return after layout refusal
+
+N1.05 passed on desktop on 2027-01-01 with `./tests/ShuffledGuestRestart.ps1 -CompletedProfile 7f63a018-e803-4696-9377-e9df3474be62 -SecondFacility -InfectedStarter Host -Downed -Mismatch`. Host 101525, original guest 101538, rejected guest 101650 and successful retry 101754 all loaded one plugin at 1.83 m. SHA256 70AF9AC4D2D87A8BC6BCBB18A4649FD1F1EBCD856D98F27FD41A3E458B4D0C8A. Solo guard preserved 78 entries across two roots. The previous run on host 101029 ended before the reader verified its board. The host now waits for a readiness marker from the isolated reader.
+
+All guests followed seed -2000510018 to Habs, stage 1, level seed 386793928. The first replacement deliberately reported fingerprint 3598A405 instead of 3598A404 after loading. It never entered play or applied health or gear. Both ticket copies stayed unchanged. The next process on the same host recovered 3598A404 with 23 rooms. Before any input, the downed reader and host agreed on the exact eight transferred tokens, 17 enemy IDs with body, weapon, secondary, death and dismemberment state, and two active objectives including progression. The wrist rows matched the transmitted board and the host compared its copy with native running orders. Co-op health stayed zero and enemies excluded the guest. See also the separate [absent party](#travel-recovery-on-both-peers) and [different guest](#replacement-guest-refused-at-warehouses) checks. This does not cover physical station use on two headsets.
+
 ## Replacement guest refused at Warehouses
 
 N1.05 desktop checkpoint refusal passed on 2027-01-01. The prior build passed CheckLocal with compatibility in 283 seconds. `./tests/ReplacementGuest.ps1 -SourceProfile b58ac6b4-563b-44ff-b354-5e23aed51e95` ran host 100141 and guest 100154 on build CB747BC357AA4D51228B79CE9EF17CCD9D639694B11B94AFF4DF87E5C41D469C. Both loaded one plugin at 1.83 m, with clean summaries. Solo guard confirmed 78 entries across two roots.

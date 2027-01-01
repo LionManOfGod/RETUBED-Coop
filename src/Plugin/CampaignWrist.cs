@@ -124,6 +124,38 @@ namespace RetubedCoop
             return card;
         }
 
+        internal string TrialReturnOrders(PoseSession session)
+        {
+            var bytes = session.OrderBoard;
+            if (bytes == null || hooks != null && shown != bytes) return null;
+            var cards = OrderCard.Unpack(bytes);
+            if (cards == null || cards.Length == 0 || cards.Sum(c => c.Steps.Length) == 0) return null;
+            if (hooks != null)
+            {
+                if (rows.Count != cards.Length) throw new InvalidOperationException("Missing returned order.");
+                foreach (var card in cards)
+                {
+                    var row = rows.Single(r => r.Id == card.Id);
+                    if (row.isCompleted != card.Completed || row.isUnlocked != card.Unlocked ||
+                        row.objectives.Count != card.Steps.Length) throw new InvalidOperationException("Changed returned order.");
+                    for (int i=0; i<card.Steps.Length; i++)
+                    {
+                        var actual = row.objectives[i];
+                        var step = card.Steps[i];
+                        if (actual.objectiveName != step.Title || actual.isUnlocked != step.Unlocked ||
+                            actual.isCompleted != step.Completed || actual.progress != step.Current ||
+                            actual.completeProgress != step.Target || actual.useProgress != step.Counter)
+                            throw new InvalidOperationException("Changed returned objective.");
+                    }
+                }
+            }
+            else if (!OrderCard.Pack(Singleton<WorkOrderManager>.I.runningWorkOrders.Distinct().Select(Capture).ToArray())
+                .SequenceEqual(OrderCard.Pack(cards))) return null;
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            return $"{cards.Length}/{cards.Sum(c => c.Steps.Length)}/" +
+                BitConverter.ToString(hash.ComputeHash(OrderCard.Pack(cards))).Replace("-","");
+        }
+
         private void Refresh()
         {
             foreach (var modal in Object.FindObjectsByType<WorkOrderModal>(FindObjectsSortMode.None))
