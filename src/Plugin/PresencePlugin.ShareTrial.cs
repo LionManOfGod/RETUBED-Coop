@@ -287,7 +287,7 @@ namespace RetubedCoop
             }
         }
 
-        private static void ShareRaidPicture(FacilityPanel panel, string name)
+        internal static void ShareRaidPicture(FacilityPanel panel, string name)
         {
             var rect = (RectTransform)panel.transform;
             // It only shows itself to a player who stands before it.

@@ -19,6 +19,7 @@ namespace RetubedCoop
 
         private void BindHostMods()
         {
+            CampaignLevel = Config.Bind("Levels","Campaign difficulty",CampaignDifficulty.Game,"Host difficulty for regular co-op campaigns. Game follows the current game setting.");
             serverLevel = Config.Bind("Server", "Difficulty", ServerLevel.Normal, "Damage in levels on a server. Easy: players take less, enemies more. Hard: the other way round.");
             serverMods = Config.Bind("Server", "Players need the same mods", true, "Only players who have the server's other mods, in the same versions, can stay. The mods inside this one do not count.");
             serverMods.SettingChanged += (sender, change) => TellMods();
@@ -29,9 +30,10 @@ namespace RetubedCoop
         // The PC's own settings stay as they are. A mode with a fixed difficulty keeps it.
         private static bool ServerDifficulty(ref Difficulty __result)
         {
-            if (!ownLevel) return true;
+            if (!ownLevel && (!CampaignTravel.CampaignHost || CampaignLevel.Value == CampaignDifficulty.Game)) return true;
             if (Singleton<Facility>.I && Facility.Run?.config?.GetMode()?.extension is { } mode && mode != null && mode.OverrideDifficulty(Facility.Run, out _)) return true;
-            __result = serverLevel.Value == ServerLevel.Easy ? Difficulty.Easy() : serverLevel.Value == ServerLevel.Hard ? Difficulty.Hard() : Difficulty.Normal();
+            var level = ownLevel ? serverLevel.Value : (ServerLevel)((int)CampaignLevel.Value - 1);
+            __result = level == ServerLevel.Easy ? Difficulty.Easy() : level == ServerLevel.Hard ? Difficulty.Hard() : Difficulty.Normal();
             return false;
         }
 

@@ -360,6 +360,7 @@ namespace RetubedCoop
         {
             var all = new List<ConfigEntryBase> { friendlyFire, LevelExtras.Guns, LevelExtras.Keepers, LevelExtras.Doors, RunSquads.On, RunSquads.Others };
             all.AddRange(RunSquads.Chances);
+            all.Add(CampaignLevel);
             foreach (string id in sharedMods)
                 if (Chainloader.PluginInfos.TryGetValue(id, out var mod) && mod.Instance)
                     all.AddRange(mod.Instance.Config.Keys.OrderBy(k => k.Section + "/" + k.Key, StringComparer.Ordinal).Select(k => mod.Instance.Config[k]));

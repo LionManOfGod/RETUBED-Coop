@@ -17,11 +17,20 @@ namespace RetubedCoop
         private TMP_Text displayedMoney;
         private int displayedBalance = -1;
         private bool PaidTrial => LoadoutTrial && !client;
-        private bool LoadoutTrial => smoke && Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOADOUT") == "1";
+        private readonly string kitTrial = Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_LOADOUT");
+        private bool LoadoutTrial => smoke && kitTrial is "1" or "default" or "short";
 
         private void PatchLoadout()
         {
+            patch.Patch(AccessTools.Method(typeof(FacilityPanel),"GoToCampaignScreen"),
+                postfix: new HarmonyMethod(typeof(CampaignTravel),nameof(CampaignOpened)));
+            patch.Patch(AccessTools.Method(typeof(FacilityPanel),"GoToModeSelectionScreen"),
+                prefix: new HarmonyMethod(typeof(CampaignTravel),nameof(LeaveOptions)));
             network.PickedLoadout = PickedLoadout;
+            patch.Patch(AccessTools.Method(typeof(FacilityCampaignScreen),"SavePrefs"),
+                prefix: new HarmonyMethod(typeof(CampaignTravel),nameof(KeepSoloPreferences)));
+            patch.Patch(AccessTools.Method(typeof(LoadoutGridItem),"OnClick"),
+                postfix: new HarmonyMethod(typeof(CampaignTravel),nameof(PickKit)));
             patch.Patch(AccessTools.Method(typeof(Facility), nameof(Facility.GetStartingEquipment)),
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(OwnRoll)));
             patch.Patch(AccessTools.Method(typeof(Facility), nameof(Facility.GetStartingEquipment)),
@@ -34,8 +43,88 @@ namespace RetubedCoop
                 prefix: new HarmonyMethod(typeof(CampaignTravel), nameof(LoadoutStarted)));
         }
 
+        private static bool KeepSoloPreferences() => active?.guestPanel == null && active?.hostScreen == null;
+        private FacilityKitView guestKits;
+        private FacilityLoadout selectedGuestKit;
+        private GameObject guestOverlay;
+        private FacilityLoadout chosenKit;
+        private FacilityCampaignScreen guestPanel;
+        private int showKitAt;
+        private bool triedKit;
+        private int kitPictureAt;
+        private static FacilityLoadout Scavenger(FacilityGameMode mode) =>
+            mode.GetLoadouts().Select(x => x.GetAsset()).FirstOrDefault(x => x && !x.paid && x.name == "FLoadout_0_Scavenger");
+
+        // A click on the native grid is a choice. A saved preference or automatic refresh isn't.
+        private static void PickKit(LoadoutList ____list, FacilityLoadout ____loadout, bool ____locked)
+        {
+            var c = active;
+            if (c == null || c.network.CampaignSeed.HasValue || ____locked ||
+                !____loadout || !____loadout.IsUnlocked() || !____list || ____list.CurrentLoadout != ____loadout ||
+                AccessTools.Field(typeof(LoadoutList),"_screen").GetValue(____list) is not FacilityCampaignScreen screen) return;
+            if (!c.client)
+            {
+                if (c.hostScreen != screen || c.hostView == null || c.optionsPage.gameObject.activeSelf) return;
+                c.hostChoice = ____loadout;
+                c.hostOverlay.SetActive(true);
+                c.hostView.Show(____loadout,Price(____loadout,CampaignMode()),c.AvailableMoney);
+                return;
+            }
+            c.chosenKit = ____loadout;
+            Debug.Log($"[Loadout] Selected {____loadout.name} locally.");
+        }
+
+        private void GuestKitPage()
+        {
+            if (!client || Asks || Rejoining != null || (!OwnSaves.Active && !LoadoutTrial) ||
+                !network.ProfilesReady || network.Tracks.Count == 0) return;
+            if (!guestPanel)
+            {
+                var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
+                if (!panel) return;
+                if (LoadoutTrial && FieldVendos.TrialProfile("Guest"))
+                    for (var t = panel.transform; t; t = t.parent) t.gameObject.SetActive(true);
+                panel.GoToCampaignScreen();
+                Debug.Log($"[Loadout] Guest panel open={panel.gameObject.activeInHierarchy}.");
+                guestPanel = (FacilityCampaignScreen)AccessTools.Field(typeof(FacilityPanel),"_campaignScreen").GetValue(panel);
+                showKitAt = Time.frameCount + 3;
+                return;
+            }
+            if (!guestPanel.isActiveAndEnabled || Time.frameCount < showKitAt) return;
+            if (!guestOverlay) guestOverlay = (GameObject)AccessTools.Field(typeof(FacilityCampaignScreen),"_loadoutOverlay").GetValue(guestPanel);
+            var overlay = guestOverlay;
+            if (guestKits != null && selectedGuestKit) guestKits.Show(selectedGuestKit,selectedGuestKit.paid ? selectedGuestKit.cost : 0,AvailableMoney);
+            if (kitPictureAt != 0 && Time.frameCount >= kitPictureAt)
+            {
+                PresencePlugin.ShareRaidPicture(guestPanel.GetComponentInParent<FacilityPanel>(),"guest-kit.png");
+                kitPictureAt = 0;
+            }
+            if (showKitAt == 0 && overlay.activeSelf) return;
+            var list = (LoadoutList)AccessTools.Field(typeof(FacilityCampaignScreen),"_loadoutList").GetValue(guestPanel);
+            var mode = CampaignMode();
+            var selected = chosenKit ? chosenKit : Scavenger(mode);
+            if (!selected) return;
+            list.SetValue(selected);
+            overlay.SetActive(true);
+            selectedGuestKit = selected;
+            guestKits ??= new FacilityKitView(guestPanel,overlay,true);
+            guestKits.Show(selected,Price(selected,mode),AvailableMoney);
+            if (showKitAt != 0) Debug.Log($"[Loadout] Guest selector opened with {selected.name}.");
+            if (showKitAt != 0 && LoadoutTrial && FieldVendos.TrialProfile("Guest")) kitPictureAt = Time.frameCount + 12;
+            showKitAt = 0;
+            if (!LoadoutTrial || triedKit || kitTrial == "default" || !FieldVendos.TrialProfile("Guest")) return;
+            var offer = mode.GetLoadouts().Select(x => x.GetAsset()).Last(x => x && x.paid && x.cost > 0);
+            if (!offer.IsUnlocked()) FlagManager.SetFlagValue(offer.unlockFlag.GetAsset(),1);
+            list.Refresh();
+            var button = list.GetComponentsInChildren<LoadoutGridItem>(true)
+                .Last(x => (FacilityLoadout)AccessTools.Field(typeof(LoadoutGridItem),"_loadout").GetValue(x) == offer);
+            AccessTools.Method(typeof(LoadoutGridItem),"OnClick").Invoke(button,null);
+            if (chosenKit != offer) throw new InvalidOperationException("Guest grid ignored the chosen kit.");
+            triedKit = true;
+        }
+
         private FacilityLoadout ownLoadout;
-        private long loadoutUntil, soldUntil, soldNext, pickUntil;
+        private long loadoutUntil, soldUntil, soldNext;
         private bool soldLoadout;
 
         // Balances do not arrive while a guest is loading.
@@ -68,7 +157,7 @@ namespace RetubedCoop
             return true;
         }
 
-        // Every player rolls items of their own from the kind the host picked.
+        // Every player rolls items of their own from their selected kit.
         private static void OwnRoll(ref int seed)
         {
             if (active == null || !active.client) return;
@@ -83,43 +172,41 @@ namespace RetubedCoop
             return item ? LoadoutId(item) : 0;
         }
 
-        // Guest: the kind of loadout the host picked for this run.
-        // True while the host has not answered about it or about the money.
+        // Each guest owns their choice and pays from their own balance.
         private bool ChoosingLoadout(long now)
         {
             if (!client || Rejoining != null || Transit.ResumeStage > 0) return false;
             if (loadoutUntil == 0)
             {
-                if (pickUntil == 0) pickUntil = now + 8000;
-                if (!network.AskHostLoadout(now) && now < pickUntil) return true;
-                uint kind = network.HostLoadout;
-                var picked = kind == 0 ? null : ContentLoadManager.GetAssetsOfType<FacilityLoadout>().FirstOrDefault(x => x && LoadoutId(x) == kind);
                 var mode = CampaignMode();
+                var picked = chosenKit && chosenKit.IsUnlocked() ? chosenKit : Scavenger(mode);
                 loadoutUntil = now;
                 if (LoadoutTrial)
                 {
-                    if (!picked || !picked.paid) throw new InvalidOperationException("The guest did not learn the host's loadout.");
-                    if (!picked.IsUnlocked()) FlagManager.SetFlagValue(picked.unlockFlag.GetAsset(), 1);
+                    if (!guestPanel || showKitAt != 0 || !picked || (kitTrial == "default" ? chosenKit != null : !triedKit))
+                        throw new InvalidOperationException($"Guest selection panel={guestPanel} wait={showKitAt} picked={picked} tried={triedKit}.");
                     soloBefore = network.LocalBalance;
                 }
-                Debug.Log($"[Loadout] The host picked {(picked ? picked.name : "nothing known")}.");
                 if (!picked) return false;
                 int price = Price(picked, mode);
                 if (price > 0 && !network.AskLoadout(LoadoutId(picked), price, now))
                 {
                     Debug.Log($"[Loadout] Cannot pay {price} for {picked.name}. Using the free loadout.");
+                    ownLoadout = Scavenger(mode);
+                    if (LoadoutTrial && kitTrial != "short") throw new InvalidOperationException("Unexpected unaffordable kit.");
                     return false;
                 }
                 ownLoadout = picked;
                 if (price > 0) loadoutUntil = now + 8000;
             }
-            if (loadoutUntil <= now && network.LoadoutPaid == null && ownLoadout && Price(ownLoadout, CampaignMode()) > 0) ownLoadout = null;
+            if (loadoutUntil <= now && network.LoadoutPaid == null && ownLoadout && Price(ownLoadout, CampaignMode()) > 0) ownLoadout = Scavenger(CampaignMode());
             if (loadoutUntil > now && network.LoadoutPaid == null) return true;
-            if (loadoutUntil > now && network.LoadoutPaid == false) ownLoadout = null;
+            if (loadoutUntil > now && network.LoadoutPaid == false) ownLoadout = Scavenger(CampaignMode());
             network.CloseLoadout();
             Debug.Log($"[Loadout] Guest takes {(ownLoadout ? ownLoadout.name : "the free loadout")} paid={network.LoadoutPaid == true}");
             if (LoadoutTrial)
             {
+                if (kitTrial == "default" && ownLoadout == Scavenger(CampaignMode()) && network.LoadoutPaid == null) return false;
                 if (!ownLoadout || network.LoadoutPaid != true) throw new InvalidOperationException("The guest could not pay for its loadout.");
                 Debug.Log($"[Loadout] PASS guest paid {ownLoadout.cost} of {soloBefore} for {ownLoadout.name}");
             }
@@ -145,7 +232,7 @@ namespace RetubedCoop
                 ____moneyText.text = available.ToString("N0");
             }
             __result = false;
-            if (!____inHistory && (!c.client || c.Asks) && !c.PanelGrinding && !c.reservedLoadout && !c.network.CampaignSeed.HasValue &&
+            if (c.HostConfirmed(____loadout) && !____inHistory && (!c.client || c.Asks) && !c.PanelGrinding && !c.reservedLoadout && !c.network.CampaignSeed.HasValue &&
                 (c.client || c.network.PartyReady) && ____loadout)
             {
                 var mode = ___GameMode.GetAsset();
@@ -235,14 +322,21 @@ namespace RetubedCoop
                 FlagManager.SetFlagValue(item.unlockFlag.GetAsset(),1);
                 if (!item.IsUnlocked()) throw new InvalidOperationException("Disposable profile failed to unlock offer.");
             }
+            var list = (LoadoutList)AccessTools.Field(typeof(FacilityCampaignScreen),"_loadoutList").GetValue(screen);
+            list.Refresh();
+            var option = list.GetComponentsInChildren<LoadoutGridItem>(true)
+                .Last(x => (FacilityLoadout)AccessTools.Field(typeof(LoadoutGridItem),"_loadout").GetValue(x) == item);
+            AccessTools.Method(typeof(LoadoutGridItem),"OnClick").Invoke(option,null);
+            if (!HostConfirmed(item)) throw new InvalidOperationException("Host selection failed.");
             if (screen.ReadyToGrind() || start.activeSelf) throw new InvalidOperationException("Unfunded lever enabled.");
             panel.GoToFacility(config,mode);
             if (reservedLoadout || !wallets.Deposit(network.LocalId,uint.MaxValue-1,item.cost) || !screen.ReadyToGrind() ||
                 !start.activeSelf || label.text != item.cost.ToString("N0"))
                 throw new InvalidOperationException("Loadout price check failed.");
             uint gift = uint.MaxValue - 20;
-            foreach (ulong player in network.Tracks.Keys)
-                if (!wallets.Deposit(player,gift--,item.cost)) throw new InvalidOperationException("Guest funding failed.");
+            int amount = kitTrial == "1" ? offers.Last().cost : item.cost;
+            if (kitTrial != "short") foreach (ulong player in network.Tracks.Keys)
+                if (!wallets.Deposit(player,gift--,amount)) throw new InvalidOperationException("Guest funding failed.");
             network.PublishBalances(wallets);
             panel.GoToFacility(config,mode);
             if (!reservedLoadout || AvailableMoney != 0 || screen.ReadyToGrind() || start.activeSelf || label.text != 0.ToString("N0"))

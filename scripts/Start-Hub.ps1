@@ -847,14 +847,26 @@ try {
                     }
                 }
             }
-            if ($env:RETUBED_COOP_TRIAL_LOADOUT -eq '1' -and
-                !(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS paid campaign start and unchanged solo balance' -Quiet)) {
-                throw 'Missing paid co-op loadout verification.'
-            }
-            if ($env:RETUBED_COOP_TRIAL_LOADOUT -eq '1' -and
-                (!(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Loadout] PASS guest paid ' -Quiet) -or
-                 !(Select-String -LiteralPath $peer.FullName -SimpleMatch '[Loadout] PASS guest started with ' -Quiet))) {
-                throw 'Missing guest paid loadout verification.'
+            $kitCase = $env:RETUBED_COOP_TRIAL_LOADOUT
+            if ($kitCase -in '1','short','default') {
+                $hostKit = Get-Content -LiteralPath $log.FullName -Raw
+                $guestKit = Get-Content -LiteralPath $peer.FullName -Raw
+                if (!$hostKit.Contains('PASS paid campaign start and unchanged solo balance') -or
+                    !$guestKit.Contains('Guest selector opened with FLoadout_0_Scavenger')) {
+                    throw 'Missing host wallet or guest selector verification.'
+                }
+                $picked = $guestKit.Contains('Selected FLoadout_3_Noisemaker locally.')
+                if ($kitCase -eq '1') {
+                    if (!$picked -or !$guestKit.Contains('PASS guest paid 2000 of 2000 for FLoadout_3_Noisemaker') -or
+                        $guestKit -notmatch 'PASS guest started with [1-9][0-9]* items of FLoadout_3_Noisemaker') {
+                        throw 'Guest paid kit verification failed.'
+                    }
+                } elseif ($picked -ne ($kitCase -eq 'short') -or
+                    ($picked -and !$guestKit.Contains('Cannot pay 2000')) -or
+                    $hostKit -match '\[Loadout\] Player=.* paid ' -or
+                    $guestKit -notmatch 'PASS guest started with [1-9][0-9]* items of FLoadout_0_Scavenger') {
+                    throw 'Guest Scavenger fallback verification failed.'
+                }
             }
             if ($env:RETUBED_COOP_TRIAL_EFFECTS -eq '1' -and
                 (!(Select-String -LiteralPath $log.FullName -SimpleMatch 'PASS physical hammer hit strength=' -Quiet) -or

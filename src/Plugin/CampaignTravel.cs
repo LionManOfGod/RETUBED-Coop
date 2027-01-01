@@ -183,6 +183,7 @@ namespace RetubedCoop
             if (c == null) return true;
             if (c.network.CampaignSeed.HasValue || c.PanelGrinding || ___Grinding || !___Grinder ||
                 !___Grinder.isActiveAndEnabled || ___Grinder.Grinding) return false;
+            if (!c.HostConfirmed(__0?.GetLoadout())) return false;
             if (__0 != null && OnlyAlone(__0.campaign.ToString()))
             {
                 if (!c.client && c.network.Tracks.Count == 0) return true;
@@ -585,6 +586,8 @@ namespace RetubedCoop
         public void Dispose()
         {
             EndRecovery(true);
+            guestKits?.Close();
+            CloseOptions();
             Transit?.Detach();
             if (reservedLoadout) wallets.Cancel(network.LocalId);
             if (!client) network.CaptureRoomEligibility = null;
@@ -813,6 +816,7 @@ namespace RetubedCoop
             if (session.Playing) { PublishSales(now); return false; }
             if (!session.CampaignSeed.HasValue)
             {
+                GuestKitPage();
                 // Only the desktop fixture acts on the host's behalf.
                 if (!smoke || guest || (!RestartTrial && !TrialStashDone) || launched || session.Tracks.Count == 0 || !session.ProfilesReady ||
                     (!RestartTrial && session.StashCount != CampaignStorage.PriorTrialItems) || !session.HasPage) return false;
@@ -823,6 +827,7 @@ namespace RetubedCoop
                     Debug.Log("[Campaign] Hub trial prerequisites met.");
                 }
                 if (now - joined < 3000 || !Transit.PreparedPartyMatches()) return false;
+                if (PaidTrial && !TrialPage()) return false;
                 Third?.Depart();
                 launched = true;
                 if (Environment.GetEnvironmentVariable("RETUBED_COOP_TRIAL_SANDBOX") == "1")
@@ -1004,7 +1009,13 @@ namespace RetubedCoop
             {
                 var panel = UnityEngine.Object.FindFirstObjectByType<FacilityPanel>(FindObjectsInactive.Include);
                 if (!panel) throw new InvalidOperationException("No native facility panel.");
-                panel.GoToCampaignScreen();
+                if (!PaidTrial)
+                {
+                    CloseOptions();
+                    scriptedOpen = true;
+                    try { panel.GoToCampaignScreen(); }
+                    finally { scriptedOpen = false; }
+                }
                 var screen = (FacilityCampaignScreen)AccessTools.Field(typeof(FacilityPanel), "_currentScreen").GetValue(panel);
                 if (!config.GetLoadout())
                 {

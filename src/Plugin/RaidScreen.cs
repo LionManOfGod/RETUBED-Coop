@@ -143,7 +143,7 @@ namespace RetubedCoop
             start = HubStyle.Label(bar.transform, 0, 0, 1330, 60, "", 36, Color.white);
         }
 
-        private static TMP_Text Button(Transform parent, float x, float y, float w, float h, UnityEngine.Events.UnityAction press)
+        internal static TMP_Text Button(Transform parent, float x, float y, float w, float h, UnityEngine.Events.UnityAction press)
         {
             var box = HubStyle.Box(parent, "Option", x, y, w, h, Color.white);
             var button = box.gameObject.AddComponent<Button>();
