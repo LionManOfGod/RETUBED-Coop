@@ -125,19 +125,22 @@ namespace RetubedCoop
                     Debug.Log($"[Release] Rejected door={releaseIndex} reader={readerIndex} card={refused} locked=True local=1");
                 }
             }
-            if (!guest && rejectedAt != 0 && now - rejectedAt > 1400 && !right)
+            if (!guest && rejectedAt != 0 && now - rejectedAt > 1400 && releaseValidCardId == 0)
             {
                 if (shared.CurrentHolder(wrong,now) != 0) return;
                 shared.Consume(wrong);
                 right = SpawnCard(high);
-                if (HoardingRelease) releaseValidCardId = shared.LooseId(right);
+                // Native insertion can destroy the card before the next trial tick.
+                releaseValidCardId = shared.LooseId(right);
+                if (releaseValidCardId == 0) throw new InvalidOperationException("Untracked trial card.");
             }
             if (!reader.Unlocked) return;
             if ((!releaseL0 && rejectedAt == 0) || accepts != (guest ? 0 : 1) || !((GameObject)acceptLight.GetValue(reader)).activeSelf)
                 throw new InvalidOperationException("Unexpected card unlock.");
             if (guest && (!visuals[readerIndex] || !visuals[readerIndex].GetComponentInChildren<MeshRenderer>() ||
                 cards[readerIndex].LooseId != heldId || shared.States().Any(s => s.Id == heldId))) return;
-            if (!guest && (!right || right.gameObject.activeSelf)) return;
+            if (!guest && (releaseValidCardId == 0 || cardIds[readerIndex] != releaseValidCardId ||
+                contents[readerIndex] != highId || (right && right.gameObject.activeSelf))) return;
             if (!guest && !checkedCard) throw new InvalidOperationException("Missing downed card check.");
             reader.onAcceptCard.RemoveListener(OnAccept);
             testCards = false;

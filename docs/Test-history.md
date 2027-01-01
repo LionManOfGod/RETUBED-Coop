@@ -2,6 +2,12 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Campaign shortcut after a victory
+
+C3.90 passed on January 1, 2027 with RepeatCampaign -Shortcut on an isolated copy of a completed default campaign. In 103845 the test tried to discard the rejected card twice after Unity removed the accepted card. The local trial now tracks the valid card by ID and checks its content and reader. This is a test-only change after 0.57.2.
+
+Host 104342 and guest 104355 at 1.83 m matched reader 2 and its socket. The guest retained L0 on rejection. A downed guest could not insert L2. Once standing, the guest used card 51 and the reader accepted it once. Both peers took exit 0/2 to Warehouses, then reached Habs, Stilts and Bridge together. Both extracted. Reopening showed two runs with the prior history, private stash entries, wallets, ledgers and order progress preserved. Both logs were clean and all 78 solo save entries were unchanged. Desktop only.
+
 ## Co-op 0.57.2 candidate
 
 On 2027-01-01 the compatibility and regression suite passed in 285 seconds. The release DLL SHA256 was FFEDB0D6A2D7620B5044F94CF8E9E34C328EC751363057B21672AE965BBB5BE8. The package matched that DLL. An isolated installation, rollback to 0.57.1 and repeat installation reproduced all 23 files each time. Only the plugin and versioned manifest changed. The network packet layout is unchanged.
