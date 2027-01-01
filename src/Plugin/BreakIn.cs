@@ -8,7 +8,7 @@ using UnityEngine.AI;
 
 namespace RetubedCoop
 {
-    // Somebody forced a door that a card, coins or a lock keeps shut. Every boss in the level comes to it.
+    // Somebody forced a door that a card, coins or a lock keeps shut. Up to two squads respond.
     // If hardly any of them are left, another squad comes out of a spawner.
     internal static class BreakIn
     {
@@ -34,8 +34,8 @@ namespace RetubedCoop
             Debug.Log($"[Alarm] {door.name} was forced at {at}. {left} bosses hear it.");
             // Without bosses in this level the guards come, as with the game's own alarm.
             if (send == null) { if (SecuritySystem.Exists) Singleton<SecuritySystem>.I.Alert(at); return true; }
-            foreach (var squad in squads) squad.Summon(at);
-            if (left > Few) return true;
+            RaidBots.Dispatch(squads, at);
+            if (left > Few || RaidBots.Full) return true;
             if (!(Spawner(at, eyes) is { } start)) { Debug.LogWarning("[Alarm] No spawner is free for another squad."); return true; }
             var fresh = send((RaidBots.Kind)UnityEngine.Random.Range(0, RaidBots.Kinds), start);
             if (fresh == null) return true;

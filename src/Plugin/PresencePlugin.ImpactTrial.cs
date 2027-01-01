@@ -52,8 +52,13 @@ namespace RetubedCoop
             FinishAloneTrial();
         }
 
-        // The game's own alarm far away: every squad that can get there comes nearer.
-        // Shots call every squad that hears them and has a way there. Those that sleep far away sleep on.
+        // Count active investigations, excluding ordinary combat from sight.
+        private void CheckResponders(RaidBots[] squads)
+        {
+            int responding = squads.Count(s => s.Called && s.Members.Any(m => m.Alive));
+            RaidNeed(responding <= 2, $"{responding} boss squads responding simultaneously");
+        }
+
         private IEnumerator ShotsBring()
         {
             yield return Rest(4);
@@ -62,17 +67,19 @@ namespace RetubedCoop
             float Far(RaidBots b) => (b.Members.First(m => m.Alive).Body.transform.position - at).magnitude;
             bool Busy(RaidBots b) => b.Members.Any(m => m.Alive && m.Body.brain.HasMainThreat);
             var able = squads.Where(s => Far(s) < 210 && s.TrialReach(at) && !Busy(s) && s.Members.Any(m => m.Alive && m.Body.isActiveAndEnabled)).ToArray();
-            var came = new System.Collections.Generic.List<RaidBots>();
-            for (int i = 0; i < 40 && came.Count() < able.Length; i++)
+            int peak = 0;
+            for (int i = 0; i < 40; i++)
             {
                 if (i % 8 == 0) Gunfire.Shots.Add((at, Time.timeSinceLevelLoad, 150));
-                foreach (var one in able) if ((one.Called || Busy(one)) && !came.Contains(one)) came.Add(one);
+                CheckResponders(squads);
+                peak = Mathf.Max(peak, squads.Count(s => s.Called && !s.Summoned));
                 local.Heal(local.Maximum);
+                if (peak == 2 && i >= 10) break;
                 yield return Rest(.5f);
             }
-            Debug.Log($"[Trio] Shots: {string.Join(", ", squads.Select(s => $"{s.Squad} {Far(s):F0} m able={able.Contains(s)} comes={came.Contains(s)}"))}.");
-            RaidNeed(able.Length > 0 && came.Count() == able.Length, $"only {came.Count()} of {able.Length} squads go to the shots");
-            RaidPass($"saw {came.Count()} of {able.Length} squads go to gunshots");
+            Debug.Log($"[Trio] Shots: {string.Join(", ", squads.Select(s => $"{s.Squad} {Far(s):F0} m able={able.Contains(s)} comes={s.Called}"))}.");
+            RaidNeed(peak == 2 && squads.Length > 2, $"only {peak} squads responded among {squads.Length} squads");
+            RaidPass($"saw at most {peak} of {squads.Length} squads go to gunshots");
         }
 
         private IEnumerator AlarmBrings()
@@ -95,20 +102,26 @@ namespace RetubedCoop
             var legs = squads.Select(s => s.Walked).ToArray();
             int calls = RaidBots.AlarmCalls;
             Singleton<SecuritySystem>.I.Alert(at);
-            RaidNeed(RaidBots.AlarmCalls == calls + 1 && squads.All(s => s.Called), "not everybody hears the alarm");
-            for (int i = 0; i < 25; i++) { local.Heal(local.Maximum); foreach (var one in targets.Values) one.Member.Heal(one.Member.Maximum); yield return Rest(1); }
+            var sent = squads.Where(s => s.Summoned).ToArray();
+            RaidNeed(RaidBots.AlarmCalls == calls + 1 && sent.Length == 2 && squads.Length > 2, $"alarm sent {sent.Length} squads");
+            CheckResponders(squads);
+            // A second call from a forced door and a shot must share the same two places.
+            RaidBots.Dispatch(squads.Reverse(), at);
+            RaidNeed(sent.All(s => s.Summoned), "a repeated alarm replaced active responders");
+            Gunfire.Shots.Add((player.transform.position, Time.timeSinceLevelLoad, 150));
+            for (int i = 0; i < 25; i++) { CheckResponders(squads); local.Heal(local.Maximum); foreach (var one in targets.Values) one.Member.Heal(one.Member.Maximum); yield return Rest(1); }
             int nearer = 0, able = 0;
             for (int i = 0; i < squads.Length; i++)
             {
-                if (!squads[i].Members.Any(m => m.Alive)) continue;
+                if (!sent.Contains(squads[i]) || !squads[i].Members.Any(m => m.Alive)) continue;
                 float now = Walk(squads[i]);
                 if (before[i] >= 0) able++;
                 if (before[i] >= 0 && now >= 0 && (now < before[i] - 12 || now < 5)) nearer++;
                 string doing = string.Join(", ", squads[i].Members.Where(m => m.Alive).Select(m => $"{m.Name} awake={m.Body.isActiveAndEnabled} threat={m.Body.brain.HasMainThreat} goal={(m.Mind.Goal - at).magnitude:F0}"));
                 Debug.Log($"[Trio] {squads[i].Squad}: {before[i]:F0} m from the alarm, {now:F0} m after 25 s on foot, walked {squads[i].Walked - legs[i]:F0} m, called={squads[i].Called}. {doing}");
             }
-            RaidNeed(able > 1 && nearer >= able - 1, $"only {nearer} of {able} squads ran to the alarm");
-            RaidPass($"saw {nearer} of {squads.Length} squads run to the alarm");
+            RaidNeed(able > 0 && nearer >= 1, $"only {nearer} of {able} squads ran to the alarm");
+            RaidPass($"saw {sent.Length} of {squads.Length} squads run to the alarm, {nearer} got closer, never more than two responding to shots and alarms combined");
             Singleton<SecuritySystem>.I.CancelAlert();
         }
 

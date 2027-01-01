@@ -316,6 +316,7 @@ namespace RetubedCoop
             RaidNeed(!locked.Door.IsLocked && DoorPieces.Forced == forced + 1, "two players together do not pull it open");
             RaidNeed(DoorPieces.Rang == rang + 1 && BreakIn.Calls == calls + 1, "no alarm");
             yield return Await("guest", "alarm", 20);
+            CheckResponders(campaign.Raid.Bots.ToArray());
             RaidPass("pulled a locked door open with the guest, and the alarm called the bosses");
 
             // Too fast to stop.

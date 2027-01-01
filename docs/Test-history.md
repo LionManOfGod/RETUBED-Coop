@@ -2,6 +2,11 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## 0.57.1 desktop tests
+
+- cap571-impact passed on host and guest in 235 seconds. With five squads present, the Magpies and Breakers investigated gunfire. Both moved closer after the security alarm. Repeating the call and adding another shot did not recruit a third squad.
+- cap571-doors passed on host and guest in 151 seconds. Forcing a locked door with 14 bosses alive dispatched two squads. Both scenarios used disposable profiles at 1.83 m.
+
 ## 0.57.0, protocol 108.1
 
 - The offline suite passed all 204 checks. The automatic LAN handoff and reload tests used disposable desktop profiles on v200609. The three-player campaign and two-player fallback logs included the known base-game scene error during travel.

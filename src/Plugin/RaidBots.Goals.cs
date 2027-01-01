@@ -190,6 +190,7 @@ namespace RetubedCoop
         private void Pack(float now)
         {
             leaving = true;
+            StopResponding();
             wayOut = null;
             exitAt = lookAt = now;
         }
@@ -345,18 +346,44 @@ namespace RetubedCoop
 
         internal bool TrialReach(Vector3 to) => Floor(to, 4) is { } spot && Reachable(Members[0].Body.transform.position, spot);
         private Vector3 noise;
-        private float noiseAt = -99, heardAt, deafAt = -99;
+        private float noiseAt = float.NegativeInfinity, heardAt, deafAt = -99;
         // Loud guns carry through the whole map, but only a player's fight brings them from that far.
         private const float FarEars = 220, Loud = 60;
         // On their way to the shots they stay awake, however far from everybody they are.
         internal bool Called => Summoned || Curious || Squad == Kind.Breaker && Time.timeSinceLevelLoad < noiseAt + 45;
 
-        // An alarm calls them to a place, from anywhere. They come running until they are there or two minutes are over.
+        // The host shares these two places across shots, alarms and forced doors.
+        // A squad may change destination without taking a second place.
+        internal const int ResponseLimit = 2;
+        private static readonly List<RaidBots> responders = new(ResponseLimit);
+        private static bool Finished(RaidBots s) => !s.Called || s.leaving || s.Complete && !s.Members.Any(b => b.Alive);
+        internal static bool Full
+        {
+            get
+            {
+                responders.RemoveAll(Finished);
+                return responders.Count >= ResponseLimit;
+            }
+        }
+        private bool Respond()
+        {
+            if (leaving || Complete && !Members.Any(m => m.Alive)) return false;
+            if (responders.Contains(this)) return true;
+            if (Full) return false;
+            responders.Add(this);
+            return true;
+        }
+        private void StopResponding()
+        {
+            noiseAt = float.NegativeInfinity;
+            summonsUntil = -1;
+            responders.Remove(this);
+        }
+
         private Vector3 summons;
         private float summonsUntil = -1;
-        private bool Summoned => Time.timeSinceLevelLoad < summonsUntil;
+        internal bool Summoned => Time.timeSinceLevelLoad < summonsUntil;
         internal static int AlarmCalls;
-        // The game's own alarm, whoever set it off: every boss in the level runs there. The guards come as always.
         private static void Alarmed(Vector3? __0, float ___lastAlertStartTime)
         {
             if (Time.timeSinceLevelLoad < ___lastAlertStartTime + 5) return;
@@ -364,14 +391,27 @@ namespace RetubedCoop
             if (squads.Length == 0) return;
             var at = __0 ?? (Singleton<Player>.I ? Singleton<Player>.I.transform.position : Vector3.zero);
             AlarmCalls++;
-            Debug.Log($"[Alarm] The alarm rings at {at}. {squads.Length} squads of bosses run there.");
-            foreach (var squad in squads) squad.Summon(at);
+            Dispatch(squads, at);
         }
 
-        internal void Summon(Vector3 at)
+        internal static void Dispatch(IEnumerable<RaidBots> squads, Vector3 at)
         {
-            // A camera hangs high, and a door has none of the floor plan under it.
-            if (!((Floor(at, 4) ?? Floor(at, 12)) is { } spot)) return;
+            // Redirect existing investigators first, then try the nearest living squads.
+            var candidates = squads.Where(s => !s.leaving && s.Members.Any(m => m.Alive))
+                .OrderByDescending(s => s.Called)
+                .ThenBy(s => (s.Members.First(m => m.Alive).Body.transform.position - at).sqrMagnitude);
+            int sent = 0;
+            foreach (var squad in candidates)
+            {
+                if (squad.Summon(at) && ++sent == ResponseLimit) break;
+            }
+            Debug.Log($"[Alarm] {sent} boss squads responding at {at}.");
+        }
+
+        internal bool Summon(Vector3 at)
+        {
+            if (!((Floor(at, 4) ?? Floor(at, 12)) is { } spot) || !Respond()) return false;
+            noiseAt = float.NegativeInfinity;
             // The same alarm rings again and again.
             bool news = !Summoned || (spot - summons).sqrMagnitude > 15 * 15;
             summons = spot;
@@ -379,18 +419,19 @@ namespace RetubedCoop
             refusedUntil = 0;
             foreach (var bot in Members) if (bot.Alive && bot.Fury != null) { bot.Fury.Angry = true; if (bot.Fury.State == Rage.Wait) bot.Fury.Until = 0; }
             if (news && Members.FirstOrDefault(m => m.Alive) is { } first) BotVoice.Say(first, "help");
+            return true;
         }
 
-        // The others stroll over to a player's shots and look around there. Every squad does, each to a spot of its own.
+        // Investigators approach different spots near the shots.
         internal int Strolls;
         // Long enough to walk over from the other end of the map.
         internal bool Curious => Squad != Kind.Breaker && Time.timeSinceLevelLoad < noiseAt + 180;
         private void Wonder(List<Bot> up, float now)
         {
             var first = up[0].Body.transform.position;
-            if (Curious && (first - noise).sqrMagnitude < 4 * 4) { noiseAt = -99; deafAt = now; }
+            if (Curious && (first - noise).sqrMagnitude < 4 * 4) { noiseAt = float.NegativeInfinity; deafAt = now; }
             // Those who are there already look around for a moment before the next shot draws them on.
-            if (leaving || quarry != null || now < deafAt + 10 || up.Any(m => m.Body.brain.HasMainThreat)) return;
+            if (Summoned || leaving || quarry != null || now < deafAt + 10 || up.Any(m => m.Body.brain.HasMainThreat)) return;
             foreach (var (at, when, reach) in Gunfire.Shots)
             {
                 if (when <= heardAt || now > when + 5) continue;
@@ -402,6 +443,7 @@ namespace RetubedCoop
                 for (int i = 0; i < 4 && spot == null; i++)
                     if (Floor(at + Quaternion.Euler(0, random.Next(360), 0) * Vector3.forward * Mathf.Lerp(3, 9, (float)random.NextDouble()), 3) is { } near && Reachable(first, near)) spot = near;
                 if (spot == null) { deafAt = now; return; }
+                if (!Respond()) return;
                 if (!Curious)
                 {
                     Strolls++;
@@ -416,6 +458,7 @@ namespace RetubedCoop
 
         private void Listen(List<Bot> up, float now)
         {
+            if (Summoned) return;
             var first = up[0].Body.transform.position;
             foreach (var (at, when, reach) in Gunfire.Shots)
             {
@@ -430,7 +473,8 @@ namespace RetubedCoop
                     if (now > deafAt + 30) { deafAt = now; Debug.Log($"[Bots] {They} hear shots {(at - first).magnitude:F0} m away and find no way there."); }
                     continue;
                 }
-                if (now > noiseAt + 45)
+                if (!Respond()) return;
+                if (now >= noiseAt + 45)
                 {
                     Alarms++;
                     BotVoice.Say(up[0], "help");
@@ -440,7 +484,7 @@ namespace RetubedCoop
                 noiseAt = now;
                 break;
             }
-            if (now < noiseAt + 45 && (up[0].Body.transform.position - noise).sqrMagnitude < 4 * 4) noiseAt = -99;
+            if (now < noiseAt + 45 && (up[0].Body.transform.position - noise).sqrMagnitude < 4 * 4) noiseAt = float.NegativeInfinity;
         }
 
         // ---- Timmies

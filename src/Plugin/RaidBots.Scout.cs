@@ -107,7 +107,7 @@ namespace RetubedCoop
             if (want == own.Been) want = null;
             if (want is { } there)
             {
-                if ((here - there).sqrMagnitude < 2.5f * 2.5f) { own.Been = there; want = null; }
+                if ((here - there).sqrMagnitude < 2.5f * 2.5f) { own.Been = there; want = null; if (Summoned) StopResponding(); }
                 else if (!Reachable(here, there)) { own.Refused = now + 6; want = null; }
                 else own.Goal = there;
             }

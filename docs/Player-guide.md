@@ -354,7 +354,7 @@ screen everybody inside goes on at the same spot with their gear. Enemies and lo
   aims well, and Breaker 3 is hard to stop.
   Breaker 1 drops a live grenade when he dies, Breaker 2 throws grenades and Breaker 3 has a big gun in each hand.
   Point a gun at one and he may jump aside. The Berserker does it now and then and never in a charge, and the Sniper stands still while his laser is on you.
-  Every squad that is awake comes to look when it hears your shots, from up to 220 m, and less far for silenced guns. An alarm calls all of them, wherever they are. They see through the glass in a door but not through metal, and they never take a gun out of your hands, only out of holsters.
+  Up to two boss squads at a time investigate gunfire and alarms across the level. Loud shots carry up to 220 m, silenced shots less. An alarm redirects squads already investigating. Other squads can still fight you on sight. They see through the glass in a door but not through metal, and they never take a gun out of your hands, only out of holsters.
   Every enemy runs from a live grenade. All of them last like the Warehouse boss: 150 health, half damage from hits, and slow bleeding. A guard has 100.
   The Berserker has 300 health and no body armor, only his helmet and face shield.
   - *Timmies*: three or four in yellow shirts. They pull the trigger as fast as they can, with poor aim, and are easily scared. They get lost, and run to a friend when hurt, shooting wildly behind them.
@@ -368,7 +368,7 @@ screen everybody inside goes on at the same spot with their gear. Enemies and lo
 - **Doors** — Tinted glass breaks in triangles where you hit it. The metal on both sides takes damage together and falls in one piece. Breaking glass does no damage to the metal. Pistol rounds stay in the metal, rifle rounds go through and lose some force. Armored and locked doors take far more.
   Grab either inside edge where the door halves meet and slide it. Hold it to peek or to let somebody through. It pushes back shut after you let go unless somebody stands in the way. A door opened with its button stays open.
   Shooting the button disables both sides. Slide the door by hand or break it down. NPCs have to strike it repeatedly to get through.
-  A door with a card or coin lock needs two players who pull at the same time, or enough bullets. Either way a siren goes off and every boss runs there. If two or fewer bosses are left, another squad comes.
+  A door with a card or coin lock needs two players who pull at the same time, or enough bullets. Either way a siren goes off and the same two-squad limit applies. If two or fewer bosses are left, another squad can come if there is room.
   Sprint through an ordinary door at 6 m/s to knock the whole frame loose. The glass breaks away. The fallen frame stays solid and can be pushed or shot. In normal levels the host can switch all this on with *Doors can be shot down*.
 - **Shopkeepers** — Whoever a player in the raid still needs is locked up in the part that comes from their own facility.
   Which facilities a raid has is random. The Habs have none.
