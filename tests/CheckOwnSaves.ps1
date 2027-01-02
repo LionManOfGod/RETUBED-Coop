@@ -300,6 +300,7 @@ foreach ($run in $runs) {
         elseif ($Raid -eq 'walk') { if ($run.Role -eq 'host') { 'entered the raid as squad','walk away from its start' } else { 'entered the raid as squad' } }
         elseif ($Raid -eq 'bots') { if ($run.Role -eq 'guest') { 'entered the raid as squad','bots in their shirts','sees them shoot' } elseif ($Squad -eq 'Stalker') { 'entered the raid as squad','with guns in their hands','ambushed from behind','saw the Stalker flee' } else { 'entered the raid as squad','with guns in their hands','was shot at','found a real' } }
         elseif ($run.Role -eq 'guest') { 'entered the raid as squad','sees who hurt their squad in red','meets the host in the reopened room' } else { 'entered the raid as squad','gets standard rounds for a small derringer only','heals slowly','and stays','is back in the Hub with the other player' }
+        if ($Raid -eq 'levelhost') { $wanted = @($wanted) + 'verified the same friend at the scoreboard, countdown and level two' }
         $lines -match '^\[(Raid|Bots|Trio|Goal)\]' | ForEach-Object { "$($run.Role): $_" }
     }
     if ($Blueprints) { $wanted = 'opened the upload screen','has both uploaded blueprints','saw the share button','has every blueprint once' | ForEach-Object { "PASS $($run.Role) $_" } }

@@ -2,6 +2,16 @@
 
 Use the [current work list](Remaining-work.md) for open issues. Each entry describes one build and scenario. Later tests can supersede older limitations. Log names refer to local disposable lab profiles.
 
+## Friends rooms in 0.57.7
+
+N1.13 reopened after the two logs on [issue #5](https://github.com/LionManOfGod/RETUBED-Coop/issues/5) showed a Friends removal on the host and a kick on the guest in 0.57.4. Earlier ordinary campaign tests did not check friendship. Both players had already agreed on the next level. The change of stage cleared peer tracks and their proofs. The scoreboard still enforced membership but rejected the messages needed to verify it again.
+
+The new three-peer loopback test failed at the scoreboard against the original 0.57.6 networking code. With 0.57.7, `dotnet run --project tests -c Release -- rest` passed. The host and guest verified each other on level one, at the board before the ten-second cutoff, through a long pause and on level two. An unverified guest stayed unknown and left separately. The ordinary sender, room, identity and friend-list checks still apply.
+
+`./tests/CheckOwnSaves.ps1 -Raid levelhost -Seconds 490` passed in 219 seconds on two disposable desktop profiles (234557 and 234607). Both loaded 0.57.7 at 1.83 m, verified the original peer at the scoreboard, countdown and level two, and loaded the same 22-room Offices layout. After a deliberate host departure the guest continued to level three. Both games exited normally and the solo guard verified 78 entries. The guest logged one known base-game FacilitySpawnRoom.WaitAndGiveEquipment exception during the accelerated exit. No missing method, disabled feature or crash was observed.
+
+These tests use the real friend exchange on loopback. Live Epic Friends rooms on Linux/Proton and physical VR remain unverified.
+
 ## Co-op 0.57.6
 
 On 2027-01-01 the candidate passed two isolated desktop pairs. All four logs loaded Multiplayer 0.57.6 at 1.83 m with seven mods, no missing methods, exceptions, crashes or unexpected feature shutdowns. The solo guard verified both roots and 78 entries after each run. The final offline suite passed with 222 PASS lines.

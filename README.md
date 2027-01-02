@@ -6,7 +6,7 @@ Play the campaign or raids in VR with your friends, on your own saves. An unoffi
 ## What you need
 
 - **RETUBED**, installed and working, on every player's PC. Everybody needs the same game version.
-- **This mod** on every player's PC. Install 0.57.6 together. Each side of a double door now breaks separately. Run through the middle to knock down both sides. On a successful exit, the guest’s extraction tube empties automatically, including when the first stash page is full. The raid selector uses the same illustrated loadout cards as the campaign. Guest purchases reserve credits until entry.
+- **This mod** on every player's PC. Install 0.57.7 together. This fixes Friends rooms dropping guests at the scoreboard on the way to level two.
 - **A normal internet connection.** No account, no router settings and no other app.
 
 ## Install

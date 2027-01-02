@@ -378,7 +378,13 @@ namespace RetubedCoop
             TickHostLink(now);
             if (HostStatus == HostLink.Lost) return;
             if (probe != null) { TickProbe(now); return; }
-            if (Returning) { TickReturn(now); TickRest(now); return; }
+            if (Returning)
+            {
+                TickReturn(now);
+                if (Resting) TickFriends(now);
+                TickRest(now);
+                return;
+            }
             if (host != null) { RenewRoute(now); RetryShots(now); }
             RetryHazard(now);
             PublishProfile(now);

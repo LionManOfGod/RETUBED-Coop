@@ -50,6 +50,19 @@ namespace RetubedCoop
             return $"{Facility.Run.GetCurrentLevel().level.RefId} {map.rooms.Count} rooms {sum:X8}";
         }
 
+        // Exercise the same friend exchange on disposable LAN profiles without
+        // changing the user's Epic device identity. Never write codes to the log.
+        private IEnumerator VerifyScoreboardFriend(ulong peer, string code)
+        {
+            RaidNeed(code != null, "no friend proof in level one");
+            yield return Until(() => session.Resting && session.Tracks.ContainsKey(peer), "missing scoreboard peer", 120);
+            yield return Until(() => session.Resting && session.CodeOf(peer) == code, "friend proof missing at scoreboard", 9);
+            yield return Until(() => session.Rest == PoseSession.RestStep.Count, "no scoreboard countdown", 90);
+            RaidNeed(session.CodeOf(peer) == code, "friend lost before Continue");
+            yield return Until(() => InLevel(1) && session.CodeOf(peer) == code, "friend missing in level two", 180);
+            RaidPass("verified the same friend at the scoreboard, countdown and level two");
+        }
+
         private IEnumerator LevelLeaves()
         {
             yield return Rest(12);
@@ -80,7 +93,10 @@ namespace RetubedCoop
             yield return Await("guest", "saw the card", 60);
             StandAt(campaign.TrialNext);
             yield return Rest(2);
+            ulong peer = raidTrial == "levelhost" ? session.Tracks.Keys.Single() : 0;
+            string proof = session.CodeOf(peer);
             campaign.TrialNext.GrindPlayer();
+            if (raidTrial == "levelhost") yield return VerifyScoreboardFriend(peer,proof);
             yield return Until(() => InLevel(1) && session.Tracks.Count == levelMates, "level 2 never came", 200);
             RaidPass($"is in level 2, headset {player.Head.position.y - player.transform.position.y:F2} m up, {LevelMap()}");
             yield return Await("guest", "at the place", 90);
@@ -165,6 +181,7 @@ namespace RetubedCoop
             }
             else Debug.Log("[Raid] NOTE no alarm with a card reader in this level.");
             Tell("saw the card");
+            if (raidTrial == "levelhost") yield return VerifyScoreboardFriend(session.HostId,session.CodeOf(session.HostId));
             yield return Until(() => InLevel(1) && session.Tracks.Count == levelMates, "level 2 never came", 260);
             yield return Rest(5);
             RaidNeed(Pistols() == 1, "came without the pistol");

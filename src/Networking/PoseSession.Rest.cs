@@ -114,6 +114,9 @@ namespace RetubedCoop
         {
             if (!Resting || length < 4) return false;
             byte kind = incoming[3];
+            // Stage changes clear the tracks and their friend proofs. The Friends
+            // room still checks membership while everyone waits at the board.
+            if (kind == FriendPacket) return length == QuestionSize || length == ProofSize;
             return kind == 1 || kind == HostPose || length == VoicePacket.Size && kind == 7 || kind >= 27 && kind <= 29 ||
                 kind == Appearance.First || kind == Appearance.Last || kind >= 86 && kind <= 89 || kind == 92 || kind == LeverPacket;
         }

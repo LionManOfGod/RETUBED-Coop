@@ -10,6 +10,15 @@ static partial class Program
     // Two guests at the scoreboard with the host. One leaves there. The other goes on.
     static void Rest()
     {
+        var folder = System.IO.Directory.CreateTempSubdirectory("coop-rest-");
+        try { FriendsAtRest(folder.FullName); }
+        finally { folder.Delete(true); }
+    }
+
+    static void FriendsAtRest(string folder)
+    {
+        using var owner = FriendIdentity.Open(System.IO.Path.Combine(folder,"host"));
+        using var friend = FriendIdentity.Open(System.IO.Path.Combine(folder,"guest"));
         var room = Guid.NewGuid();
         var bind = new IPEndPoint(IPAddress.Loopback, 0);
         using var host = new PoseSession(room, 21, bind) { CampaignEnabled = true };
@@ -33,16 +42,28 @@ static partial class Program
         foreach (var peer in new[] { host, stays, leaves }) peer.ConfirmLayout(33);
         Round(8, Poses);
         Check(host.Playing && stays.Playing && leaves.Playing, "rest trial started");
+        host.Identity = owner;
+        stays.Identity = friend;
+        bool Verified() => host.CodeOf(stays.LocalId) == friend.Code && stays.CodeOf(host.LocalId) == owner.Code;
+        void Verify(Action send, string phase)
+        {
+            for (int i = 0; i < 90 && !Verified(); i++) Round(1,send);
+            Check(Verified(), "friends must verify in both directions before the ten-second kick at " + phase);
+            Check(host.CodeOf(leaves.LocalId) == null, "the unverified guest remains unknown");
+        }
+        Verify(Poses,"level one");
         host.CanAdvance = (_, _, _) => true;
         host.PullExit(now, handle: 5);
         Round(6);
         Check(!host.Playing && host.StageNumber == 1 && stays.StageNumber == 1 && leaves.StageNumber == 1, "party reached the scoreboard");
 
+        Check(!Verified(), "the next stage requires fresh verification");
         // Longer than any loading deadline.
         void Stand() { foreach (var peer in new[] { host, stays, leaves }) peer.KeepResting(now); Poses(); }
         host.ShowBoard(Encoding.UTF8.GetBytes("host 1200"));
         stays.ShowBoard(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 900).Select(i => (i * 7919).ToString("x")))));
         Round(20, Stand);
+        Verify(Stand,"the scoreboard");
         now += 150000;
         Round(20, Stand);
         Check(!host.TravelFailed && !stays.TravelFailed && host.Resting && host.Rest == PoseSession.RestStep.Wait, "nobody is moved on");
@@ -57,6 +78,7 @@ static partial class Program
         Round(6, StandTwo);
         Check(!host.Tracks.ContainsKey(leaves.LocalId) && host.Tracks.ContainsKey(stays.LocalId), "one guest left alone");
 
+        Check(Verified(), "friends remain verified through a long scoreboard pause");
         host.StartCountdown(now);
         Round(3, StandTwo);
         Check(stays.Rest == PoseSession.RestStep.Count && stays.CountdownLeft(now) == 5, "countdown from five");
@@ -70,6 +92,8 @@ static partial class Program
         Check(host.Playing && stays.Playing && host.DroppedLoaders == 0 && host.Tracks.Count == 1, "next level without the one who left");
 
         void Play() { foreach (var peer in new[] { host, stays }) peer.Publish(Frame(++number, peer.PacketTime(now))); }
+        Verify(Play,"level two");
+        Console.WriteLine("PASS friends reverify at the scoreboard and enter level two together");
         Round(12, Play);
         Check(stays.HostFriendlyFire == true && stays.FireIn(now) == 0, "friendly fire is told");
         host.SetFriendlyFire(false, now, false);
