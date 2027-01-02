@@ -153,12 +153,14 @@ public class DisconnectTest : BaseUnityPlugin
             Call(p,"LetGoRight");
             Debug.Log("[AutoTest] PASS stage "+stage);
             yield return Sync("pass"+stage);
+            string friend = stage == 0 ? (string)Call(s,"CodeOf",peer) : null;
             if(stage==0 && host){
                 var exit=(SosigGrinder)AccessTools.Property(c.GetType(),"TrialNext").GetValue(c);
                 Call(p,"StandAt",exit);
                 yield return new WaitForSecondsRealtime(2);
                 exit.GrindPlayer();
             }
+            if(stage==0) yield return (IEnumerator)Call(p,"VerifyScoreboardFriend",peer,friend);
         }
         Debug.Log("[OwnTrial] PASS "+role+" sustained fire and second level");
         yield return Sync("end");

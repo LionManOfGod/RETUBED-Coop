@@ -10,6 +10,8 @@ The new three-peer loopback test failed at the scoreboard against the original 0
 
 `./tests/CheckOwnSaves.ps1 -Raid levelhost -Seconds 490` passed in 219 seconds on two disposable desktop profiles (234557 and 234607). Both loaded 0.57.7 at 1.83 m, verified the original peer at the scoreboard, countdown and level two, and loaded the same 22-room Offices layout. After a deliberate host departure the guest continued to level three. Both games exited normally and the solo guard verified 78 entries. The guest logged one known base-game FacilitySpawnRoom.WaitAndGiveEquipment exception during the accelerated exit. No missing method, disabled feature or crash was observed.
 
+A fresh pair with `-Raid levelhost -Disconnects -Seconds 420` passed in 181 seconds (235311 and 235321). Each player fired 90 rounds on level one and 30 on level two. The host received all 120 guest requests and the guest saw 120 acknowledgments. Both verified the same peer through Continue, matched both layouts and exited with zero exceptions or crashes. The solo guard again found 78 unchanged entries. Both desktop pairs used the DLL in the release archive. The full offline suite passed with 223 PASS lines.
+
 These tests use the real friend exchange on loopback. Live Epic Friends rooms on Linux/Proton and physical VR remain unverified.
 
 ## Co-op 0.57.6
